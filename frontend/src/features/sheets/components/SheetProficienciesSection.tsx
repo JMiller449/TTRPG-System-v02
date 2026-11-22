@@ -34,6 +34,7 @@ export function SheetProficienciesSection({
   proficiencyDefinitions,
   proficiencyOrder,
   sheetProficiencies,
+  capPercent = 100,
   canEdit,
   dense = false,
   canAddUses = false,
@@ -46,6 +47,7 @@ export function SheetProficienciesSection({
   proficiencyDefinitions: Record<string, ProficiencyDefinition>;
   proficiencyOrder: string[];
   sheetProficiencies: ProficiencyBridge[];
+  capPercent?: number;
   canEdit: boolean;
   dense?: boolean;
   canAddUses?: boolean;
@@ -154,7 +156,8 @@ export function SheetProficienciesSection({
         {entries.map(({ bridge, proficiency, label }) => {
           const useQuantity = useQuantities[bridge.relationship_id] ?? "1";
           const parsedUseQuantity = parseSheetProficiencyUseQuantity(useQuantity);
-          const summaryTooltip = `${label}: ${formatSheetProficiencyPercentage(bridge)}%. ${bridge.use_count} uses, growth ${bridge.growth_rate}.${proficiency?.description ? ` ${proficiency.description}` : ""}`;
+          const percentage = formatSheetProficiencyPercentage(bridge, capPercent);
+          const summaryTooltip = `${label}: ${percentage}%. ${bridge.use_count} uses, growth ${bridge.growth_rate}.${proficiency?.description ? ` ${proficiency.description}` : ""}`;
           const openEditor = (): void => {
             setDrafts((current) => ({
               ...current,
@@ -216,7 +219,7 @@ export function SheetProficienciesSection({
                 </span>
                 <span className="dense-proficiency-row__uses">{bridge.use_count} uses</span>
                 <strong className="dense-proficiency-row__percentage">
-                  {formatSheetProficiencyPercentage(bridge)}%
+                  {percentage}%
                 </strong>
               </>
             );
@@ -227,7 +230,7 @@ export function SheetProficienciesSection({
                 type="button"
                 className="dense-proficiency-row"
                 title={summaryTooltip}
-                aria-label={`Edit ${label}. Proficiency ${formatSheetProficiencyPercentage(bridge)} percent, ${bridge.use_count} uses, growth ${bridge.growth_rate}.`}
+                aria-label={`Edit ${label}. Proficiency ${percentage} percent, ${bridge.use_count} uses, growth ${bridge.growth_rate}.`}
                 onClick={openEditor}
               >
                 {rowContent}
@@ -255,7 +258,7 @@ export function SheetProficienciesSection({
                 ) : null}
               </span>
               <span className="sheet-proficiency-summary__percentage">
-                {formatSheetProficiencyPercentage(bridge)}%
+                {percentage}%
               </span>
               <span className="sheet-proficiency-summary__metrics muted">
                 <span>{bridge.use_count} uses</span>
@@ -281,7 +284,7 @@ export function SheetProficienciesSection({
               type="button"
               className={className}
               title={summaryTooltip}
-              aria-label={`Edit ${label}. Proficiency ${formatSheetProficiencyPercentage(bridge)} percent, ${bridge.use_count} uses, growth ${bridge.growth_rate}.`}
+              aria-label={`Edit ${label}. Proficiency ${percentage} percent, ${bridge.use_count} uses, growth ${bridge.growth_rate}.`}
               onClick={openEditor}
             >
               {content}
@@ -396,6 +399,7 @@ export function SheetProficienciesSection({
       {canEdit && editingEntry ? (
         <ProficiencyAssignmentDialog
           bridge={editingEntry.bridge}
+          capPercent={capPercent}
           label={editingEntry.label}
           proficiency={editingEntry.proficiency}
           proficiencyDefinitions={proficiencyDefinitions}
@@ -419,6 +423,7 @@ export function SheetProficienciesSection({
 
 function ProficiencyAssignmentDialog({
   bridge,
+  capPercent,
   label,
   proficiency,
   proficiencyDefinitions,
@@ -431,6 +436,7 @@ function ProficiencyAssignmentDialog({
   onClose
 }: {
   bridge: ProficiencyBridge;
+  capPercent: number;
   label: string;
   proficiency: ProficiencyDefinition | null;
   proficiencyDefinitions: Record<string, ProficiencyDefinition>;
@@ -467,7 +473,7 @@ function ProficiencyAssignmentDialog({
     >
       <div className="stack sheet-proficiency-dialog">
         <div className="sheet-proficiency-dialog__summary">
-          <strong>{formatSheetProficiencyPercentage(bridge)}% proficiency</strong>
+          <strong>{formatSheetProficiencyPercentage(bridge, capPercent)}% proficiency</strong>
           {proficiency?.description ? (
             <span className="muted">{proficiency.description}</span>
           ) : null}

@@ -1548,6 +1548,58 @@ def test_dm_can_set_instanced_sheet_notes(monkeypatch) -> None:
     asyncio.run(scenario())
 
 
+def test_proficiency_cap_is_validated_and_changed_only_by_dm_for_one_instance(
+    monkeypatch,
+) -> None:
+    async def scenario() -> None:
+        original_state = deepcopy(StateSingleton.getState())
+        monkeypatch.setattr(StateSingleton, "dumpState", lambda: None)
+        try:
+            _reset_state()
+            state = StateSingleton.getState()
+            state.sheets["mage_template"] = Sheet.from_dict(_sheet_payload())
+            for instance_id in ("mage_instance", "sibling"):
+                state.instanced_sheets[instance_id] = InstancedSheet.from_dict(
+                    {"parent_id": "mage_template", "health": 100, "mana": 20}
+                )
+            await websocket_sessions.reset()
+            dm = FakeWebSocket()
+            player = FakeWebSocket()
+            await websocket_sessions.connect(dm, role="dm")
+            await _connect_assigned_player(player)
+            request = {
+                "type": "set_instanced_sheet_proficiency_cap",
+                "instance_id": "mage_instance",
+                "proficiency_cap_percent": 300,
+            }
+
+            await handle_client_payload(player, request)
+            assert player.sent_messages[-1]["type"] == "error"
+            assert state.instanced_sheets["mage_instance"].proficiency_cap_percent == 100
+
+            await handle_client_payload(dm, {**request, "proficiency_cap_percent": 99})
+            assert dm.sent_messages[-1]["type"] == "error"
+
+            await handle_client_payload(dm, request)
+            assert state.instanced_sheets["mage_instance"].proficiency_cap_percent == 300
+            assert state.instanced_sheets["sibling"].proficiency_cap_percent == 100
+            assert dm.sent_messages[-1]["ops"] == [
+                {
+                    "op": "set",
+                    "path": "/instanced_sheets/mage_instance/proficiency_cap_percent",
+                    "value": 300,
+                }
+            ]
+            assert player.sent_messages[-1]["ops"] == dm.sent_messages[-1]["ops"]
+
+            await handle_client_payload(dm, {**request, "proficiency_cap_percent": 100})
+            assert state.instanced_sheets["mage_instance"].proficiency_cap_percent == 100
+        finally:
+            StateSingleton._state = original_state
+
+    asyncio.run(scenario())
+
+
 def test_set_instanced_sheet_notes_rejects_missing_instance(monkeypatch) -> None:
     async def scenario() -> None:
         original_state = deepcopy(StateSingleton.getState())

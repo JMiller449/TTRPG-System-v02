@@ -12,7 +12,11 @@ from backend.state.models.damage import (
     normalize_damage_taken_by_type,
 )
 from backend.state.models.item import ItemBridge
-from backend.state.models.proficiency import ProficiencyBridge
+from backend.state.models.proficiency import (
+    DEFAULT_PROFICIENCY_CAP_PERCENT,
+    MAX_PROFICIENCY_CAP_PERCENT,
+    ProficiencyBridge,
+)
 from backend.state.models.resistance import Resistances
 from backend.state.models.shared import Bridge
 from backend.state.models.formula import Formula
@@ -102,6 +106,9 @@ class Sheet:
 @dataclass
 class InstancedSheet:
     can_inscribe_sigils: bool = field(default=False, kw_only=True)
+    proficiency_cap_percent: int = field(
+        default=DEFAULT_PROFICIENCY_CAP_PERCENT, kw_only=True
+    )
     parent_id: str  # points to parent Sheet
     notes: str
     health: float
@@ -131,6 +138,12 @@ class InstancedSheet:
     def __post_init__(self) -> None:
         if type(self.can_inscribe_sigils) is not bool:
             raise ValueError("Sigil authoring access must be a boolean.")
+        if type(self.proficiency_cap_percent) is not int or not (
+            DEFAULT_PROFICIENCY_CAP_PERCENT
+            <= self.proficiency_cap_percent
+            <= MAX_PROFICIENCY_CAP_PERCENT
+        ):
+            raise ValueError("Proficiency cap must be a whole percentage of at least 100.")
         try:
             normalized_reactions = Decimal(str(self.reactions)).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -152,6 +165,10 @@ class InstancedSheet:
         ):
             raise ValueError("Pinned action IDs must be unique nonempty strings.")
         self.reactions = float(normalized_reactions)
+
+    @property
+    def proficiency_cap(self) -> float:
+        return self.proficiency_cap_percent / 100
 
     @classmethod
     def from_dict(
@@ -200,6 +217,9 @@ class InstancedSheet:
         return cls(
             parent_id=raw["parent_id"],
             can_inscribe_sigils=raw.get("can_inscribe_sigils", False),
+            proficiency_cap_percent=raw.get(
+                "proficiency_cap_percent", DEFAULT_PROFICIENCY_CAP_PERCENT
+            ),
             notes=raw.get("notes", ""),
             health=raw["health"],
             mana=raw["mana"],

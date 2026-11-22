@@ -380,13 +380,14 @@ def _sheet_proficiency_modifier(
     sheet: Sheet | InstancedSheet,
     proficiency_id: str,
 ) -> float | None:
+    cap = sheet.proficiency_cap if isinstance(sheet, InstancedSheet) else 1.0
     for bridge_key, bridge in sheet.proficiencies.items():
         if (
             bridge_key == proficiency_id
             or bridge.prof_id == proficiency_id
             or bridge.relationship_id == proficiency_id
         ):
-            return bridge.progress
+            return bridge.progress_at_cap(cap)
     return None
 
 

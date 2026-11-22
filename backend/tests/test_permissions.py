@@ -109,6 +109,7 @@ EXPECTED_ROUTE_MINIMUM_ROLES = {
     "send_roll20_chat_message": "player",
     "set_instanced_sheet_notes": "player",
     "set_instanced_sheet_profile": "player",
+    "set_instanced_sheet_proficiency_cap": "dm",
     "set_instanced_sheet_base_stat": "dm",
     "set_instanced_sheet_attribute_value": "dm",
     "set_instanced_sheet_formula_stat": "dm",

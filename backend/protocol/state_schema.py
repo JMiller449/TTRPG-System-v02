@@ -13,6 +13,7 @@ from pydantic import (
 
 from backend.state.models.formula import normalize_formula_tags
 from backend.state.models.damage import DamageType
+from backend.state.models.proficiency import DEFAULT_PROFICIENCY_CAP_PERCENT
 from backend.state.models.stat_points import StatPointEntry, StatPointSummary
 from backend.features.attributes.value_schema import (
     AttributeBridgePayload,
@@ -176,6 +177,7 @@ class SheetPayload(ProtocolModel):
 
 class InstancedSheetPayload(ProtocolModel):
     can_inscribe_sigils: bool = False
+    proficiency_cap_percent: int = DEFAULT_PROFICIENCY_CAP_PERCENT
     parent_id: str
     notes: str = ""
     profile: CharacterProfilePayload = Field(default_factory=CharacterProfilePayload)

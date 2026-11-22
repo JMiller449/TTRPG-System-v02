@@ -62,4 +62,10 @@ def growth_points_after_uses(
         instance_id=instance_id,
         bridge=bridge,
     )
-    return min(1.0, round(bridge.progress + (rate * quantity), 12))
+    cap = (
+        state.instanced_sheets[instance_id].proficiency_cap
+        if instance_id is not None
+        else 1.0
+    )
+    earned = bridge.earned_progress
+    return max(earned, min(cap, round(earned + (rate * quantity), 12)))

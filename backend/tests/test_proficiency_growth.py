@@ -4,6 +4,7 @@ from backend.features.proficiency_growth.service import (
     effective_growth_rate,
     growth_points_after_uses,
 )
+from backend.features.sheet_runtime.service import _sheet_proficiency_modifier
 from backend.state.models.augmentation import (
     AugmentationSource,
     AugmentationTarget,
@@ -14,13 +15,16 @@ from backend.state.models.augmentation import (
 )
 from backend.state.models.formula import Formula
 from backend.state.models.proficiency import Proficiency, ProficiencyBridge
+from backend.state.models.sheet import InstancedSheet
 from backend.state.models.state import State
 
 
 def _growth_state() -> tuple[State, ProficiencyBridge]:
     state = State()
     state.sheets["hero"] = SimpleNamespace(items={})
-    state.instanced_sheets["hero-1"] = SimpleNamespace(parent_id="hero", items={})
+    state.instanced_sheets["hero-1"] = SimpleNamespace(
+        parent_id="hero", items={}, proficiency_cap=1.0
+    )
     state.proficiencies["longsword"] = Proficiency(
         id="longsword",
         name="Longsword",
@@ -147,3 +151,30 @@ def test_growth_points_remain_capped_at_mastery() -> None:
         bridge=bridge,
         quantity=1,
     ) == 1.0
+
+
+def test_custom_cap_controls_growth_and_formula_modifier_without_erasing_points() -> None:
+    state, bridge = _growth_state()
+    instance = InstancedSheet.from_dict(
+        {
+            "parent_id": "hero",
+            "health": 1,
+            "mana": 0,
+            "proficiency_cap_percent": 300,
+        }
+    )
+    instance.proficiencies[bridge.relationship_id] = bridge
+    state.instanced_sheets["hero-1"] = instance
+    bridge.growth_points = 0.99
+
+    bridge.growth_points = growth_points_after_uses(
+        state, sheet_id="hero", instance_id="hero-1", bridge=bridge, quantity=250
+    )
+    assert bridge.growth_points == 3.0
+    assert _sheet_proficiency_modifier(instance, bridge.prof_id) == 3.0
+
+    instance.proficiency_cap_percent = 200
+    assert _sheet_proficiency_modifier(instance, bridge.prof_id) == 2.0
+    assert growth_points_after_uses(
+        state, sheet_id="hero", instance_id="hero-1", bridge=bridge, quantity=1
+    ) == 3.0

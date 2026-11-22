@@ -766,6 +766,7 @@ export function PlayerCharacterSheet({
                   proficiencyDefinitions={proficiencyDefinitions}
                   proficiencyOrder={proficiencyOrder}
                   sheetProficiencies={sheetProficiencies}
+                  capPercent={detail.persistentSheet.proficiency_cap_percent}
                   canEdit={canEditProficiencies}
                   canAddUses={mode === "player"}
                   onCreate={(bridge) => {
@@ -1246,6 +1247,7 @@ export function PlayerCharacterSheet({
               proficiencyDefinitions={proficiencyDefinitions}
               proficiencyOrder={proficiencyOrder}
               sheetProficiencies={sheetProficiencies}
+              capPercent={detail.persistentSheet.proficiency_cap_percent}
               canEdit={canEditProficiencies}
               canAddUses={mode === "player"}
               onCreate={(bridge) => {

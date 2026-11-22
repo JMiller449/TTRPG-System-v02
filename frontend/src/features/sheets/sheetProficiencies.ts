@@ -7,13 +7,13 @@ export interface SheetProficiencyEntry {
   label: string;
 }
 
-export function getSheetProficiencyPercentage(bridge: ProficiencyBridge): number {
-  const progress = bridge.growth_points ?? bridge.growth_rate * bridge.use_count;
-  return Math.min(100, Math.max(0, progress * 100));
+export function getSheetProficiencyPercentage(bridge: ProficiencyBridge, capPercent = 100): number {
+  const progress = bridge.growth_points ?? Math.min(1, bridge.growth_rate * bridge.use_count);
+  return Math.min(capPercent, Math.max(0, progress * 100));
 }
 
-export function formatSheetProficiencyPercentage(bridge: ProficiencyBridge): string {
-  const percentage = getSheetProficiencyPercentage(bridge);
+export function formatSheetProficiencyPercentage(bridge: ProficiencyBridge, capPercent = 100): string {
+  const percentage = getSheetProficiencyPercentage(bridge, capPercent);
   return Number.isInteger(percentage) ? String(percentage) : percentage.toFixed(2);
 }
 

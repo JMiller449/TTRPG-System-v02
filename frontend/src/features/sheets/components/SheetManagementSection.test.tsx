@@ -89,6 +89,22 @@ describe("SheetManagementSection", () => {
       "Load player access code"
     );
 
+    const capSection = container.querySelector('[aria-labelledby="proficiency-cap-title"]');
+    const customCap = capSection?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(capSection?.textContent).toContain("Current cap for Fighter is 100%.");
+    expect(customCap?.checked).toBe(false);
+    await act(async () => customCap?.click());
+    expect(capSection?.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("200");
+    await act(async () => capSection?.querySelector("button")?.click());
+    expect(sendProtocolRequest).toHaveBeenCalledWith(
+      {
+        type: "set_instanced_sheet_proficiency_cap",
+        instance_id: "fighter_instance",
+        proficiency_cap_percent: 200
+      },
+      "Set proficiency cap for Fighter"
+    );
+
     const rotateButton = [...container.querySelectorAll("button")].find(
       (button) => button.textContent === "Rotate Code"
     );

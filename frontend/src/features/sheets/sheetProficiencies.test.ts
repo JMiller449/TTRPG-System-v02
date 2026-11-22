@@ -44,6 +44,13 @@ describe("sheetProficiencies", () => {
     ).toBe("100");
   });
 
+  it("uses the character's cap for earned progress and preserves the legacy fallback", () => {
+    const bridge = testBridge({ growth_points: 2.5 });
+    expect(formatSheetProficiencyPercentage(bridge, 300)).toBe("250");
+    expect(formatSheetProficiencyPercentage(bridge, 200)).toBe("200");
+    expect(formatSheetProficiencyPercentage(testBridge(), 300)).toBe("100");
+  });
+
   it("resolves sheet bridges against global proficiency definitions", () => {
     expect(
       selectSheetProficiencyEntries(

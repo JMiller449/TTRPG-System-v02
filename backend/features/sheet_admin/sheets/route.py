@@ -32,6 +32,7 @@ from backend.features.sheet_admin.sheets.schema import (
     DeleteInstancedSheetProficiencyBridge,
     MoveInstancedSheetItem,
     SetInstancedSheetNotes,
+    SetInstancedSheetProficiencyCap,
     SetInstancedSheetProfile,
     SetInstancedSheetResource,
     SetSheetNotes,
@@ -107,6 +108,22 @@ class SetSheetNotesRoute(RequestRoute[SetSheetNotes]):
         request: SetSheetNotes,
     ) -> None:
         await service.set_sheet_notes(request)
+
+
+class SetInstancedSheetProficiencyCapRoute(RequestRoute[SetInstancedSheetProficiencyCap]):
+    type_name = "set_instanced_sheet_proficiency_cap"
+    request_model = SetInstancedSheetProficiencyCap
+    emitted_event_models = (StatePatchEvent,)
+    minimum_role = "dm"
+    client_generation = ClientGenerationMetadata(
+        namespace="sheetAdminSheets",
+        method_name="setInstancedSheetProficiencyCap",
+    )
+
+    async def handle(
+        self, session: WebSocketSession, request: SetInstancedSheetProficiencyCap
+    ) -> None:
+        await service.set_instanced_sheet_proficiency_cap(request)
 
 
 class SetInstancedSheetNotesRoute(RequestRoute[SetInstancedSheetNotes]):
@@ -677,6 +694,7 @@ def register_routes(registry: RequestRegistry) -> None:
     registry.register(DeleteSheetRoute())
     registry.register(SetSheetNotesRoute())
     registry.register(SetInstancedSheetNotesRoute())
+    registry.register(SetInstancedSheetProficiencyCapRoute())
     registry.register(SetInstancedSheetProfileRoute())
     registry.register(SetInstancedSheetResourceRoute())
     registry.register(AdjustInstancedSheetResourceRoute())

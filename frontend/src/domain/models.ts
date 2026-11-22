@@ -592,6 +592,7 @@ export interface Sheet {
 
 export interface PersistentSheet {
   can_inscribe_sigils?: boolean;
+  proficiency_cap_percent?: number;
   parent_id: string;
   notes?: string;
   profile?: CharacterProfile;

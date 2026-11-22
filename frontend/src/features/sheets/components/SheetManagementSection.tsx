@@ -6,7 +6,8 @@ import {
   buildCreateSheetFromInstanceRequest,
   buildDeleteInstancedSheetRequest,
   buildGenerateSheetAccessCodeRequest,
-  buildGetSheetAccessCodesRequest
+  buildGetSheetAccessCodesRequest,
+  buildSetInstancedSheetProficiencyCapRequest
 } from "@/infrastructure/ws/requestBuilders";
 import { Field } from "@/shared/ui/Field";
 import { confirmDestructiveAction } from "@/shared/ui/confirmDestructiveAction";
@@ -27,13 +28,20 @@ export function SheetManagementSection({
 }): JSX.Element {
   const {
     state: {
-      serverState: { sheets },
+      serverState: { sheets, persistentSheets },
       uiState: { sheetAccessCodes }
     }
   } = useAppStore();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [snapshotName, setSnapshotName] = useState("");
   const [reservedSnapshotIds, setReservedSnapshotIds] = useState<Set<string>>(() => new Set());
+  const proficiencyCap = persistentSheets[instanceId]?.proficiency_cap_percent ?? 100;
+  const [customCapEnabled, setCustomCapEnabled] = useState(proficiencyCap > 100);
+  const [customCap, setCustomCap] = useState(String(proficiencyCap > 100 ? proficiencyCap : 200));
+  const nextCap = customCapEnabled ? Number(customCap) : 100;
+  const canSaveCap =
+    nextCap !== proficiencyCap &&
+    (!customCapEnabled || (Number.isSafeInteger(nextCap) && nextCap > 100));
 
   const activeCode = useMemo(
     () => sheetAccessCodes.find((entry) => entry.active && entry.instanceId === instanceId) ?? null,
@@ -51,6 +59,11 @@ export function SheetManagementSection({
     setSnapshotName(`${instanceName} Snapshot`);
     setReservedSnapshotIds(new Set());
   }, [instanceId, instanceName]);
+
+  useEffect(() => {
+    setCustomCapEnabled(proficiencyCap > 100);
+    setCustomCap(String(proficiencyCap > 100 ? proficiencyCap : 200));
+  }, [instanceId, proficiencyCap]);
 
   const generateAccessCode = (): void => {
     if (
@@ -127,8 +140,7 @@ export function SheetManagementSection({
           <h3>Management</h3>
         </div>
         <p className="muted">
-          Manage player access, preserve this character as a template, or remove the spawned
-          character.
+          Manage character settings, player access, and template snapshots.
         </p>
       </header>
 
@@ -164,6 +176,55 @@ export function SheetManagementSection({
             </button>
           </div>
         ) : null}
+      </section>
+
+      <section className="sheet-management__section" aria-labelledby="proficiency-cap-title">
+        <div className="sheet-management__section-copy">
+          <h4 id="proficiency-cap-title">Proficiency Cap</h4>
+          <p className="muted" aria-live="polite">
+            Current cap for {instanceName} is {proficiencyCap}%.
+          </p>
+        </div>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSaveCap) {
+              client.sendProtocolRequest(
+                buildSetInstancedSheetProficiencyCapRequest({
+                  instanceId,
+                  proficiencyCapPercent: nextCap
+                }),
+                `Set proficiency cap for ${instanceName}`
+              );
+            }
+          }}
+        >
+          <label className="sheet-management__cap-toggle">
+            <input
+              type="checkbox"
+              checked={customCapEnabled}
+              onChange={(event) => setCustomCapEnabled(event.target.checked)}
+            />
+            Use a custom proficiency cap
+          </label>
+          {customCapEnabled ? (
+            <Field label="Proficiency Cap (%)">
+              <input
+                type="number"
+                required
+                min={101}
+                max={Number.MAX_SAFE_INTEGER}
+                step={1}
+                value={customCap}
+                onChange={(event) => setCustomCap(event.target.value)}
+              />
+            </Field>
+          ) : null}
+          <button type="submit" className="button" disabled={!canSaveCap}>
+            Save Proficiency Cap
+          </button>
+        </form>
       </section>
 
       <section className="sheet-management__section" aria-labelledby="snapshot-title">

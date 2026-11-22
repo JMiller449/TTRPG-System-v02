@@ -511,6 +511,22 @@ export function buildSetInstancedSheetResourceRequest({
   };
 }
 
+export function buildSetInstancedSheetProficiencyCapRequest({
+  instanceId,
+  proficiencyCapPercent,
+  requestId
+}: {
+  instanceId: string;
+  proficiencyCapPercent: number;
+} & OptionalRequestId): ProtocolRequest<"set_instanced_sheet_proficiency_cap"> {
+  return {
+    ...requestIdField(requestId),
+    type: "set_instanced_sheet_proficiency_cap",
+    instance_id: instanceId,
+    proficiency_cap_percent: proficiencyCapPercent
+  };
+}
+
 export function buildSetInstancedSheetNotesRequest({
   instanceId,
   notes,

@@ -41,7 +41,13 @@ original parent.
 ## Action bindings and runtime growth
 
 Formula expansion reads the bridge's accumulated growth points, capped at the
-implemented maximum. Schema v56 initializes existing accumulated progress from
+character's active cap. Templates and existing instances default to 100%.
+GMs can set a higher whole percentage in the spawned character's Management
+section with `set_instanced_sheet_proficiency_cap`. The setting is persisted
+per instance. Lowering the cap limits the effective modifier and pauses growth
+for bridges already at or above the cap. Raising it makes retained progress
+available again. Template snapshots copy up to 100% progress per bridge.
+Schema v56 initializes existing accumulated progress from
 `min(1, growth_rate × use_count)` so upgrades preserve displayed proficiency.
 Actions own an unlimited list of proficiency bindings. A binding exposes
 `action.resolved.proficiencies.<proficiency_id>.modifier` to formulas and stores
@@ -64,7 +70,7 @@ for definitions whose tags satisfy the Effect selector. All required tags must
 match and any excluded tag prevents a match. Matching active standalone,
 condition, and equipped-item Effects apply their normal ordered numeric
 operations; stacks participate independently. The resulting rate must remain
-finite and nonnegative, and awarded progress is capped at `1.0`. Removing the
+finite and nonnegative, and awarded progress is bounded by the active cap. Removing the
 Effect restores the base rate for later uses without removing points already
 earned while it was active. Action bindings, explicit `gain_proficiency_use`
 steps, and player-recorded uses share this calculation in

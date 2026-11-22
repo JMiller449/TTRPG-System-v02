@@ -25,6 +25,18 @@
   margin: 0;
 }
 
+.sheet-management__cap-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sheet-management__cap-toggle input[type="checkbox"] {
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .sheet-management__access-controls,
 .sheet-management__snapshot-fields {
   display: grid;

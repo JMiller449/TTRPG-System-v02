@@ -129,7 +129,8 @@ in the full Kills destination.
 The GM Characters workspace is the default post-authentication destination.
 Its selected-instance Management destination consolidates infrequent lifecycle
 operations: player access-code generation/rotation, snapshotting the evolved
-instance into a new template, and confirmed despawning. These controls reuse
+instance into a new template, and confirmed despawning. It also houses the
+GM's per-instance [proficiency cap](proficiencies.md) setting. These controls reuse
 the existing feature-owned requests and do not place private access codes in
 ordinary snapshot state. Snapshot authors enter only a display name; the
 frontend derives a unique internal template ID from that name and the current

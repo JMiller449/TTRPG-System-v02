@@ -74,6 +74,7 @@ from backend.features.sheet_admin.sheets.schema import (
     DeleteSheetProficiencyBridge,
     DeleteSheet,
     SetInstancedSheetNotes,
+    SetInstancedSheetProficiencyCap,
     SetInstancedSheetProfile,
     SetInstancedSheetResource,
     SetSheetNotes,
@@ -553,6 +554,7 @@ ApplicationRequest = Annotated[
     | DeleteSheet
     | SetSheetNotes
     | SetInstancedSheetNotes
+    | SetInstancedSheetProficiencyCap
     | SetInstancedSheetProfile
     | SetInstancedSheetResource
     | AdjustInstancedSheetResource

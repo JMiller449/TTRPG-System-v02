@@ -51,6 +51,7 @@ from backend.features.sheet_admin.sheets.schema import (
     ProficiencyBridgePayload,
     ResistancesPayload,
     SetInstancedSheetNotes,
+    SetInstancedSheetProficiencyCap,
     SetInstancedSheetProfile,
     SetInstancedSheetResource,
     SetSheetNotes,
@@ -314,7 +315,11 @@ def _sheet_payload_from_instance(
             "dm_only": dm_only,
             "xp_given_when_slayed": 0,
             "proficiencies": {
-                key: asdict(bridge) for key, bridge in instance.proficiencies.items()
+                key: {
+                    **asdict(bridge),
+                    "growth_points": bridge.progress,
+                }
+                for key, bridge in instance.proficiencies.items()
             },
             "items": {key: asdict(bridge) for key, bridge in instance.items.items()},
             "stats": asdict(instance.stats),
@@ -615,7 +620,11 @@ def _build_sheet_item_bridge(payload: ItemBridgePayload) -> ItemBridge:
 
 def _build_sheet_proficiency_bridge(
     payload: ProficiencyBridgePayload,
+    *,
+    cap: float = 1.0,
 ) -> ProficiencyBridge:
+    if payload.growth_points is not None and payload.growth_points > cap:
+        raise ValueError("Proficiency progress exceeds the character's cap.")
     return ProficiencyBridge(
         relationship_id=payload.relationship_id,
         prof_id=payload.prof_id,
@@ -624,7 +633,7 @@ def _build_sheet_proficiency_bridge(
         growth_points=(
             payload.growth_points
             if payload.growth_points is not None
-            else min(1.0, payload.growth_rate * payload.use_count)
+            else min(cap, payload.growth_rate * payload.use_count)
         ),
     )
 
@@ -957,6 +966,21 @@ async def set_sheet_notes(request: SetSheetNotes) -> None:
 
         path = state_sync_service.join_path("sheets", request.sheet_id, "notes")
         op = state_sync_service.set_mutation(state, path, request.notes)
+        return None, [op]
+
+    await state_sync_service.apply_mutation(mutation, request_id=request.request_id)
+
+
+async def set_instanced_sheet_proficiency_cap(
+    request: SetInstancedSheetProficiencyCap,
+) -> None:
+    def mutation(state: State) -> tuple[None, list]:
+        if request.instance_id not in state.instanced_sheets:
+            raise ValueError(f"Instance '{request.instance_id}' does not exist.")
+        path = state_sync_service.join_path(
+            "instanced_sheets", request.instance_id, "proficiency_cap_percent"
+        )
+        op = state_sync_service.set_mutation(state, path, request.proficiency_cap_percent)
         return None, [op]
 
     await state_sync_service.apply_mutation(mutation, request_id=request.request_id)
@@ -1574,8 +1598,6 @@ async def unlink_sheet_proficiency(
 async def link_instanced_sheet_proficiency(
     request: CreateInstancedSheetProficiencyBridge,
 ) -> None:
-    bridge = _build_sheet_proficiency_bridge(request.bridge)
-
     def mutation(state: State) -> tuple[None, list]:
         instance = state.instanced_sheets.get(request.instance_id)
         if instance is None:
@@ -1586,6 +1608,9 @@ async def link_instanced_sheet_proficiency(
                 f"'{request.bridge.relationship_id}' already exists."
             )
         _validate_proficiency_reference(request.bridge.prof_id, state)
+        bridge = _build_sheet_proficiency_bridge(
+            request.bridge, cap=instance.proficiency_cap
+        )
 
         path = state_sync_service.join_path(
             "instanced_sheets",
@@ -1605,8 +1630,6 @@ async def update_linked_instanced_sheet_proficiency(
     if request.bridge.relationship_id != request.relationship_id:
         raise ValueError("Instance proficiency bridge ID cannot be changed.")
 
-    bridge = _build_sheet_proficiency_bridge(request.bridge)
-
     def mutation(state: State) -> tuple[None, list]:
         instance = state.instanced_sheets.get(request.instance_id)
         if instance is None:
@@ -1616,6 +1639,9 @@ async def update_linked_instanced_sheet_proficiency(
                 f"Instance proficiency bridge '{request.relationship_id}' does not exist."
             )
         _validate_proficiency_reference(request.bridge.prof_id, state)
+        bridge = _build_sheet_proficiency_bridge(
+            request.bridge, cap=instance.proficiency_cap
+        )
 
         path = state_sync_service.join_path(
             "instanced_sheets",

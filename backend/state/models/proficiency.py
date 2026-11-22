@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 ProficiencyCategory = Literal["custom", "weapon_family"]
+DEFAULT_PROFICIENCY_CAP_PERCENT = 100
+MAX_PROFICIENCY_CAP_PERCENT = 2**53 - 1  # Largest exact integer accepted by the web client.
 
 
 def _normalize_tag_ids(tag_ids: list[str]) -> list[str]:
@@ -28,10 +30,17 @@ class ProficiencyBridge:
     growth_points: float | None = None
 
     @property
-    def progress(self) -> float:
+    def earned_progress(self) -> float:
         if self.growth_points is not None:
-            return min(1.0, max(0.0, self.growth_points))
+            return max(0.0, self.growth_points)
         return min(1.0, max(0.0, self.growth_rate * self.use_count))
+
+    @property
+    def progress(self) -> float:
+        return self.progress_at_cap(1.0)
+
+    def progress_at_cap(self, cap: float) -> float:
+        return min(cap, self.earned_progress)
 
     @classmethod
     def from_dict(cls, raw: dict) -> "ProficiencyBridge":

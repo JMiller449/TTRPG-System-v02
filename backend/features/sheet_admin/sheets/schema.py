@@ -9,6 +9,10 @@ from backend.core.transport import RequestModel
 from backend.features.attributes.value_schema import AttributeBridgePayload
 from backend.features.sheet_admin.formulas.schema import FormulaPayload
 from backend.protocol.state_schema import CharacterProfilePayload
+from backend.state.models.proficiency import (
+    DEFAULT_PROFICIENCY_CAP_PERCENT,
+    MAX_PROFICIENCY_CAP_PERCENT,
+)
 from backend.state.models.stat import FormulaStatName
 
 
@@ -36,6 +40,12 @@ class ProficiencyBridgePayload(BaseModel):
     use_count: int = Field(ge=0)
     growth_rate: float
     growth_points: float | None = Field(default=None, ge=0, le=1)
+
+
+class InstancedSheetProficiencyBridgePayload(ProficiencyBridgePayload):
+    growth_points: float | None = Field(
+        default=None, ge=0, le=MAX_PROFICIENCY_CAP_PERCENT / 100
+    )
 
 
 class StatsPayload(BaseModel):
@@ -170,6 +180,14 @@ class CreateSheetFromInstance(RequestModel):
     notes: str | None = None
     dm_only: bool | None = None
     type: Literal["create_sheet_from_instance"]
+
+
+class SetInstancedSheetProficiencyCap(RequestModel):
+    instance_id: str = Field(min_length=1)
+    proficiency_cap_percent: int = Field(
+        strict=True, ge=DEFAULT_PROFICIENCY_CAP_PERCENT, le=MAX_PROFICIENCY_CAP_PERCENT
+    )
+    type: Literal["set_instanced_sheet_proficiency_cap"]
 
 
 class SetInstancedSheetNotes(RequestModel):
@@ -316,14 +334,14 @@ class DeleteSheetProficiencyBridge(RequestModel):
 
 class CreateInstancedSheetProficiencyBridge(RequestModel):
     instance_id: str = Field(min_length=1)
-    bridge: ProficiencyBridgePayload
+    bridge: InstancedSheetProficiencyBridgePayload
     type: Literal["create_instanced_sheet_proficiency_bridge"]
 
 
 class UpdateInstancedSheetProficiencyBridge(RequestModel):
     instance_id: str = Field(min_length=1)
     relationship_id: str = Field(min_length=1)
-    bridge: ProficiencyBridgePayload
+    bridge: InstancedSheetProficiencyBridgePayload
     type: Literal["update_instanced_sheet_proficiency_bridge"]
 
 

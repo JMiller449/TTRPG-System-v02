@@ -394,6 +394,7 @@ const requestBuilderByType = {
   send_roll20_chat_message: buildSendRoll20ChatMessageRequest,
   set_instanced_sheet_notes: buildSetInstancedSheetNotesRequest,
   set_instanced_sheet_profile: buildSetInstancedSheetProfileRequest,
+  set_instanced_sheet_proficiency_cap: requestBuilders.buildSetInstancedSheetProficiencyCapRequest,
   set_instanced_sheet_base_stat: buildSetInstancedSheetBaseStatRequest,
   set_instanced_sheet_attribute_value: buildSetInstancedSheetAttributeValueRequest,
   set_instanced_sheet_formula_stat: buildSetInstancedSheetFormulaStatRequest,

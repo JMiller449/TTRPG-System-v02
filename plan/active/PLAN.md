@@ -186,6 +186,9 @@ Backend:
   existing Proficiency on their own character. This append-only backend intent
   cannot set/reduce progression, change growth, manage assignments, or target
   another instance; GMs retain the existing full correction editor.
+- GMs can set a higher proficiency cap for each spawned character from
+  Characters → Management. Instances default to 100%, and lowering the cap
+  preserves earned progress for later restoration.
 - Damage/resistance uses canonical damage types, fractional resistance values, cap/clamp rules, one final floor, semantic damage action steps, and manual amount/type damage intake. Spawned instances cumulatively track authoritative post-resistance damage by type for GM display and per-type reset.
 - Action history is persisted as a bounded audit/status stream with DM/player redaction.
 

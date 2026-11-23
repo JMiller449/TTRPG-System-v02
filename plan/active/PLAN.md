@@ -235,6 +235,8 @@ Frontend:
 - Health and Mana expose their entire summary cards as accessible editor triggers
   rather than limiting activation to the numeric values; their editors dismiss on
   outside click or Escape without a redundant Cancel action.
+- The Health editor accepts a positive whole amount and has separate Damage and
+  Heal buttons. Damage uses the selected type for backend resistance resolution.
 - Action controls execute assigned explicit actions and item-granted actions through typed `perform_action` requests.
 - Weapon action controls resolve through item-granted source items rather than direct sheet action bridges.
 - Frontend shell and navigation have been reorganized for table use: persistent session status, a shared role-filtered grouped sidebar, compact searchable action commands, and grouped GM workspaces. The sidebar uses one destination registry and the GM visual hierarchy for both roles; players see only Characters and Extension while backend authorization remains authoritative.

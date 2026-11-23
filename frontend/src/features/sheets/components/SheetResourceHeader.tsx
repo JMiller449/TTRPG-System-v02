@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import { Field } from "@/shared/ui/Field";
+import type { ResourceEditorAction } from "@/features/sheets/resourceEditorRequests";
 import {
   DISPLAY_NAMES,
   PLAYER_HEALTH_DAMAGE_TYPES,
@@ -18,7 +19,7 @@ export function SheetResourceHeader({
   onBeginResourceEdit,
   onResourceDraftModifierChange,
   onHealthDamageTypeChange,
-  onApplyResourceModifier,
+  onSubmitResourceEdit,
   onCancelResourceEdit,
   onResourceEditorKeyDown
 }: {
@@ -31,7 +32,7 @@ export function SheetResourceHeader({
   onBeginResourceEdit: (key: ResourceKey) => void;
   onResourceDraftModifierChange: (value: string) => void;
   onHealthDamageTypeChange: (value: HealthDamageType) => void;
-  onApplyResourceModifier: (key: ResourceKey) => void;
+  onSubmitResourceEdit: (action: ResourceEditorAction) => void;
   onCancelResourceEdit: () => void;
   onResourceEditorKeyDown: (event: KeyboardEvent<HTMLInputElement>, key: ResourceKey) => void;
 }): JSX.Element {
@@ -61,6 +62,7 @@ export function SheetResourceHeader({
       {RESOURCE_KEYS.map((key) => {
         const baseValue = maximums[key];
         const currentValue = resources[key];
+        const isHealth = key === "health";
         const editorId = `resource-editor-${key}`;
         const errorId = `${editorId}-error`;
         const hintId = `${editorId}-hint`;
@@ -105,20 +107,19 @@ export function SheetResourceHeader({
                 role="group"
                 aria-label={`Edit ${DISPLAY_NAMES[key]}`}
               >
-                <Field label={`${DISPLAY_NAMES[key]} Modifier`}>
+                <Field label={isHealth ? "Health Amount" : "Mana Modifier"}>
                   <input
                     value={resourceDraftModifier}
                     onChange={(event) => onResourceDraftModifierChange(event.target.value)}
                     onKeyDown={(event) => onResourceEditorKeyDown(event, key)}
                     inputMode="numeric"
-                    placeholder="+10 or -10"
-                    aria-label={`${DISPLAY_NAMES[key]} resource modifier`}
+                    placeholder={isHealth ? "10" : "+10 or -10"}
                     aria-describedby={resourceEditorError ? errorId : hintId}
                     aria-invalid={Boolean(resourceEditorError)}
                     autoFocus
                   />
                 </Field>
-                {key === "health" ? (
+                {isHealth ? (
                   <Field label="Damage Type">
                     <select
                       value={healthDamageType}
@@ -136,21 +137,39 @@ export function SheetResourceHeader({
                     </select>
                   </Field>
                 ) : null}
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => onApplyResourceModifier(key)}
-                >
-                  Apply
-                </button>
+                {isHealth ? (
+                  <div className="stat-editor__health-actions">
+                    <button
+                      type="button"
+                      className="button button--danger"
+                      onClick={() => onSubmitResourceEdit("damage")}
+                    >
+                      Damage
+                    </button>
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => onSubmitResourceEdit("heal")}
+                    >
+                      Heal
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => onSubmitResourceEdit("adjustMana")}
+                  >
+                    Apply
+                  </button>
+                )}
                 {resourceEditorError ? (
                   <p className="error-text stat-editor__error" id={errorId} role="alert">
                     {resourceEditorError}
                   </p>
-                ) : key === "health" ? (
+                ) : isHealth ? (
                   <p className="muted stat-editor__hint" id={hintId}>
-                    Negative modifiers apply typed damage after backend resistance; positive
-                    modifiers restore health directly.
+                    Damage requires a type and accounts for resistance.
                   </p>
                 ) : (
                   <p className="muted stat-editor__hint" id={hintId}>

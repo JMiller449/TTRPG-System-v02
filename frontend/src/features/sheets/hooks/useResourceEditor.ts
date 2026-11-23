@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { HealthDamageType } from "@/features/sheets/sheetDisplay";
-import { parseModifierInput, type ResourceKey } from "@/features/sheets/sheetDisplay";
-import { buildResourceModifierSubmission } from "@/features/sheets/resourceEditorRequests";
+import type { HealthDamageType, ResourceKey } from "@/features/sheets/sheetDisplay";
+import {
+  buildResourceEditorSubmission,
+  type ResourceEditorAction
+} from "@/features/sheets/resourceEditorRequests";
 import type { GameClient } from "@/hooks/useGameClient";
 
 interface UseResourceEditorOptions {
@@ -23,7 +25,7 @@ interface UseResourceEditorResult {
   setHealthDamageType: (value: HealthDamageType) => void;
   beginResourceEdit: (key: ResourceKey) => void;
   cancelResourceEdit: () => void;
-  applyResourceModifier: (key: ResourceKey) => void;
+  submitResourceEdit: (action: ResourceEditorAction) => void;
   onResourceEditorKeyDown: (event: KeyboardEvent<HTMLInputElement>, key: ResourceKey) => void;
 }
 
@@ -58,22 +60,16 @@ export function useResourceEditor({
     setResourceEditorError(null);
   };
 
-  const applyResourceModifier = (key: ResourceKey): void => {
-    const parsed = parseModifierInput(resourceDraftModifier);
-    if (parsed === null) {
-      setResourceEditorError("Enter a whole-number modifier like +10, -10, or 0.");
-      return;
-    }
-
+  const submitResourceEdit = (action: ResourceEditorAction): void => {
     if (!instanceId) {
       setResourceEditorError("No active sheet instance selected.");
       return;
     }
 
-    const submission = buildResourceModifierSubmission({
+    const submission = buildResourceEditorSubmission({
       instanceId,
-      resource: key,
-      delta: parsed,
+      action,
+      input: resourceDraftModifier,
       damageType: healthDamageType
     });
     if ("error" in submission) {
@@ -89,9 +85,9 @@ export function useResourceEditor({
     event: KeyboardEvent<HTMLInputElement>,
     key: ResourceKey
   ): void => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && key === "mana") {
       event.preventDefault();
-      applyResourceModifier(key);
+      submitResourceEdit("adjustMana");
       return;
     }
 
@@ -114,7 +110,7 @@ export function useResourceEditor({
     setHealthDamageType,
     beginResourceEdit,
     cancelResourceEdit,
-    applyResourceModifier,
+    submitResourceEdit,
     onResourceEditorKeyDown
   };
 }

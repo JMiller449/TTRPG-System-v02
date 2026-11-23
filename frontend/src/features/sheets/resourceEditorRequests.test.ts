@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildResourceModifierSubmission } from "@/features/sheets/resourceEditorRequests";
+import { buildResourceEditorSubmission } from "@/features/sheets/resourceEditorRequests";
 
 describe("resourceEditorRequests", () => {
-  it("routes negative health modifiers through typed backend damage", () => {
+  it("sends the positive amount through typed backend damage", () => {
     expect(
-      buildResourceModifierSubmission({
+      buildResourceEditorSubmission({
         instanceId: "instance_1",
-        resource: "health",
-        delta: -12,
+        action: "damage",
+        input: "12",
         damageType: "Fire"
       })
     ).toEqual({
@@ -21,12 +21,12 @@ describe("resourceEditorRequests", () => {
     });
   });
 
-  it("requires a damage type for negative health modifiers", () => {
+  it("requires a damage type only for damage", () => {
     expect(
-      buildResourceModifierSubmission({
+      buildResourceEditorSubmission({
         instanceId: "instance_1",
-        resource: "health",
-        delta: -12,
+        action: "damage",
+        input: "12",
         damageType: ""
       })
     ).toEqual({ error: "Select a damage type before applying damage." });
@@ -34,11 +34,11 @@ describe("resourceEditorRequests", () => {
 
   it("keeps healing and mana changes on direct resource adjustment", () => {
     expect(
-      buildResourceModifierSubmission({
+      buildResourceEditorSubmission({
         instanceId: "instance_1",
-        resource: "health",
-        delta: 5,
-        damageType: "Fire"
+        action: "heal",
+        input: "5",
+        damageType: ""
       })
     ).toMatchObject({
       request: {
@@ -48,10 +48,10 @@ describe("resourceEditorRequests", () => {
       }
     });
     expect(
-      buildResourceModifierSubmission({
+      buildResourceEditorSubmission({
         instanceId: "instance_1",
-        resource: "mana",
-        delta: -3,
+        action: "adjustMana",
+        input: "-3",
         damageType: ""
       })
     ).toMatchObject({
@@ -62,4 +62,20 @@ describe("resourceEditorRequests", () => {
       }
     });
   });
+
+  it.each(["", "0", "-10", "+10", "1.5", "9007199254740992"])(
+    "rejects invalid health amounts (%j)",
+    (input) => {
+      for (const action of ["heal", "damage"] as const) {
+        expect(
+          buildResourceEditorSubmission({
+            instanceId: "instance_1",
+            action,
+            input,
+            damageType: "Fire"
+          })
+        ).toEqual({ error: "Enter a positive whole number, such as 10." });
+      }
+    }
+  );
 });

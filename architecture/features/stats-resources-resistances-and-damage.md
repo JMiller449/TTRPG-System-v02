@@ -47,7 +47,10 @@ are rejected.
 
 Player and DM resource routes support direct set and bounded adjustment on an
 authorized instance. The frontend exposes full Health and Mana summary cards as
-editor triggers and reconciles their values to subsequent patches.
+editor triggers and reconciles their values to subsequent patches. The Health
+editor takes a positive whole amount and offers separate Damage and Heal
+buttons. Damage requires a type and uses the semantic damage route. Heal
+submits a positive resource adjustment.
 
 ## Action/reaction points and contribution points
 

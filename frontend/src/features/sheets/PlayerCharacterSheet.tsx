@@ -508,7 +508,7 @@ export function PlayerCharacterSheet({
               onBeginResourceEdit={resourceEditor.beginResourceEdit}
               onResourceDraftModifierChange={resourceEditor.setResourceDraftModifier}
               onHealthDamageTypeChange={resourceEditor.setHealthDamageType}
-              onApplyResourceModifier={resourceEditor.applyResourceModifier}
+              onSubmitResourceEdit={resourceEditor.submitResourceEdit}
               onCancelResourceEdit={resourceEditor.cancelResourceEdit}
               onResourceEditorKeyDown={resourceEditor.onResourceEditorKeyDown}
             />

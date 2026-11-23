@@ -1,33 +1,56 @@
 import type { ProtocolApplicationRequest } from "@/infrastructure/ws/protocol";
-import type { HealthDamageType, ResourceKey } from "@/features/sheets/sheetDisplay";
+import { parseModifierInput, type HealthDamageType } from "@/features/sheets/sheetDisplay";
 import {
   buildAdjustInstancedSheetResourceRequest,
   buildApplyInstancedSheetDamageRequest
 } from "@/infrastructure/ws/requestBuilders";
 
-export type ResourceModifierSubmission =
+export type ResourceEditorAction = "damage" | "heal" | "adjustMana";
+
+type ResourceEditorSubmission =
   | { request: ProtocolApplicationRequest; label: string }
   | { error: string };
 
-export function buildResourceModifierSubmission({
+export function buildResourceEditorSubmission({
   instanceId,
-  resource,
-  delta,
+  action,
+  input,
   damageType
 }: {
   instanceId: string;
-  resource: ResourceKey;
-  delta: number;
+  action: ResourceEditorAction;
+  input: string;
   damageType: HealthDamageType;
-}): ResourceModifierSubmission {
-  if (resource === "health" && delta < 0) {
+}): ResourceEditorSubmission {
+  if (action === "adjustMana") {
+    const delta = parseModifierInput(input);
+    if (delta === null) {
+      return { error: "Enter a whole-number modifier like +10, -10, or 0." };
+    }
+    return {
+      request: buildAdjustInstancedSheetResourceRequest({
+        instanceId,
+        resource: "mana",
+        delta
+      }),
+      label: "Adjust mana"
+    };
+  }
+
+  const trimmed = input.trim();
+  const amount = Number(trimmed);
+  if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(amount) || amount <= 0) {
+    return { error: "Enter a positive whole number, such as 10." };
+  }
+
+  if (action === "damage") {
     if (!damageType) {
       return { error: "Select a damage type before applying damage." };
     }
     return {
       request: buildApplyInstancedSheetDamageRequest({
         instanceId,
-        amount: Math.abs(delta),
+        amount,
         damageType
       }),
       label: `Apply ${damageType} damage`
@@ -37,9 +60,9 @@ export function buildResourceModifierSubmission({
   return {
     request: buildAdjustInstancedSheetResourceRequest({
       instanceId,
-      resource,
-      delta
+      resource: "health",
+      delta: amount
     }),
-    label: `Adjust ${resource}`
+    label: "Restore health"
   };
 }

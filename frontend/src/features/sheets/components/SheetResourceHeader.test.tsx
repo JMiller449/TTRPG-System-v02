@@ -36,7 +36,7 @@ describe("SheetResourceHeader", () => {
           onBeginResourceEdit,
           onResourceDraftModifierChange: () => undefined,
           onHealthDamageTypeChange: () => undefined,
-          onApplyResourceModifier: () => undefined,
+          onSubmitResourceEdit: () => undefined,
           onCancelResourceEdit: () => undefined,
           onResourceEditorKeyDown: () => undefined
         })
@@ -84,7 +84,7 @@ describe("SheetResourceHeader", () => {
           onBeginResourceEdit: () => undefined,
           onResourceDraftModifierChange: () => undefined,
           onHealthDamageTypeChange: () => undefined,
-          onApplyResourceModifier: () => undefined,
+          onSubmitResourceEdit: () => undefined,
           onCancelResourceEdit,
           onResourceEditorKeyDown: () => undefined
         })
@@ -104,5 +104,35 @@ describe("SheetResourceHeader", () => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
     expect(onCancelResourceEdit).toHaveBeenCalledOnce();
+  });
+
+  it("offers separate Damage and Heal buttons for one health amount", async () => {
+    const onSubmitResourceEdit = vi.fn();
+
+    await act(async () => {
+      root.render(
+        createElement(SheetResourceHeader, {
+          maximums: { health: 25, mana: 40 },
+          resources: { health: 11, mana: 30 },
+          editingResource: "health",
+          resourceDraftModifier: "10",
+          healthDamageType: "Fire",
+          resourceEditorError: null,
+          onBeginResourceEdit: () => undefined,
+          onResourceDraftModifierChange: () => undefined,
+          onHealthDamageTypeChange: () => undefined,
+          onSubmitResourceEdit,
+          onCancelResourceEdit: () => undefined,
+          onResourceEditorKeyDown: () => undefined
+        })
+      );
+    });
+
+    const editor = container.querySelector("#resource-editor-health");
+    expect(editor?.querySelector("input")?.value).toBe("10");
+    const buttons = [...(editor?.querySelectorAll("button") ?? [])];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Damage", "Heal"]);
+    await act(async () => buttons.forEach((button) => button.click()));
+    expect(onSubmitResourceEdit.mock.calls).toEqual([["damage"], ["heal"]]);
   });
 });

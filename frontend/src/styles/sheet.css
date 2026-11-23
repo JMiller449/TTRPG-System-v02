@@ -2108,6 +2108,11 @@ button.core-sub-row__main--formula:focus-visible {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
 }
 
+.stat-editor__health-actions {
+  display: flex;
+  gap: 0.45rem;
+}
+
 .stat-editor--resource-popover-mana {
   grid-template-columns: minmax(0, 1fr) auto;
   right: 0;

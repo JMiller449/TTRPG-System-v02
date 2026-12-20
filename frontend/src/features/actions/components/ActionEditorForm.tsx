@@ -77,6 +77,7 @@ export function ActionEditorForm({
   validationError,
   validationAttempted = false,
   pending = false,
+  sigilInputs,
   onFocusedStepChange
 }: {
   editingActionId: string | null;
@@ -93,8 +94,12 @@ export function ActionEditorForm({
   validationError: string | null;
   validationAttempted?: boolean;
   pending?: boolean;
+  sigilInputs?: Record<string, string>;
   onFocusedStepChange?: (stepId: string | null) => void;
 }): JSX.Element {
+  const sigil = !!sigilInputs || !!editingActionId?.startsWith("sigil_result_");
+  const input = (id: string) => sigil && id.startsWith("input_");
+  const retained = (id: string) => sigil && id.startsWith("keep_");
   const defaultProficiencyId = proficiencies[0]?.id ?? "";
   const mutationTargets = buildVariablePickerEntries(metadata, "mutation").filter(
     (entry) => entry.root === "instance"
@@ -107,7 +112,17 @@ export function ActionEditorForm({
     augmentationId: standaloneEffects[0]?.id,
     conditionId: conditions[0]?.id
   };
-  const stepMenuOptions = buildActionStepMenuOptions(stepDependencies);
+  const stepMenuOptions = buildActionStepMenuOptions(stepDependencies).filter(
+    (option) =>
+      !sigil ||
+      [
+        "calculate_value",
+        "send_message",
+        "send_roll",
+        "apply_augmentation",
+        "apply_condition_preset"
+      ].includes(option.type)
+  );
   const selectedMenuOption = stepMenuOptions.find((option) => option.type === stepTypeToAdd);
   const requiredFieldMissing =
     !values.name.trim() ||
@@ -123,7 +138,7 @@ export function ActionEditorForm({
     values.proficiencies.map((binding) => binding.proficiency_id)
   );
   const formulaSearchContexts = {};
-  const actionFormulaOptions = formulaVariableSearchOptions(metadata);
+  const actionFormulaOptions = sigil ? [] : formulaVariableSearchOptions(metadata);
   const selectedStepIndex = values.steps.findIndex((step) => step.step_id === selectedStepId);
   const selectedStep = selectedStepIndex >= 0 ? values.steps[selectedStepIndex] : null;
   const focusStep = (stepId: string | null): void => {
@@ -161,7 +176,7 @@ export function ActionEditorForm({
     ...actionFormulaOptions,
     ...calculatedValuesBeforeStep(values, stepId).map((option) => ({
       id: `calculated:${option.stepId}:${option.variableId}`,
-      label: option.variableId,
+      label: sigilInputs?.[option.variableId] ?? option.variableId,
       secondary: `@${option.variableId} | earlier calculated value`,
       keywords: [option.variableId, option.stepId, "calculated"],
       value: {
@@ -328,7 +343,7 @@ export function ActionEditorForm({
     >
       {!selectedStep ? (
         <h3 className="template-editor__title">
-          {editingActionId ? "Edit Action" : "Create Action"}
+          {sigilInputs ? "Custom activation" : editingActionId ? "Edit Action" : "Create Action"}
         </h3>
       ) : null}
       <div className="stack">
@@ -388,7 +403,7 @@ export function ActionEditorForm({
           </Field>
         </div>
 
-        {!selectedStep ? (
+        {!selectedStep && !sigil ? (
           <section className="action-step-builder stack" aria-label="Action proficiencies">
             <div className="action-step-builder__header">
               <div className="action-proficiency-heading">
@@ -533,55 +548,84 @@ export function ActionEditorForm({
                   <div className="action-step-entry__summary">
                     <span className="action-step-entry__order">{stepIndex + 1}</span>
                     <span>
-                      <strong>{actionStepLabel(step.type)}</strong>
-                      <span className="muted">{stepSummary(step)}</span>
+                      <strong>
+                        {input(step.step_id)
+                          ? "Stored spell result"
+                          : retained(step.step_id)
+                            ? "Original effect"
+                            : actionStepLabel(step.type)}
+                      </strong>
+                      <span className="muted">
+                        {input(step.step_id) && step.type === "calculate_value"
+                          ? "@" +
+                            step.variable_id +
+                            " · " +
+                            (sigilInputs?.[step.variable_id] ?? step.step_id.slice(6))
+                          : retained(step.step_id) && step.type === "send_message"
+                            ? isFormulaReference(step.message)
+                              ? formulas.find(
+                                  (f) =>
+                                    f.id ===
+                                    (isFormulaReference(step.message)
+                                      ? step.message.formula_id
+                                      : "")
+                                )?.formula.text
+                              : step.message.text
+                            : stepSummary(step)}
+                      </span>
                     </span>
                   </div>
-                  <div className="action-step-entry__commands">
-                    <button
-                      className="button"
-                      type="button"
-                      onClick={() => focusStep(step.step_id)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      aria-label={`Move ${actionStepLabel(step.type)} up`}
-                      disabled={stepIndex === 0}
-                      onClick={() => onChange(moveActionStep(values, step.step_id, "up"))}
-                    >
-                      Up
-                    </button>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      aria-label={`Move ${actionStepLabel(step.type)} down`}
-                      disabled={stepIndex === values.steps.length - 1}
-                      onClick={() => onChange(moveActionStep(values, step.step_id, "down"))}
-                    >
-                      Down
-                    </button>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      onClick={() => {
-                        const duplicateStepId = makeId(actionStepIdPrefix(step.type));
-                        onChange(duplicateActionStep(values, step.step_id, duplicateStepId));
-                        focusStep(duplicateStepId);
-                      }}
-                    >
-                      Duplicate
-                    </button>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      onClick={() => onChange(removeActionStep(values, step.step_id))}
-                    >
-                      Remove
-                    </button>
-                  </div>
+                  {!input(step.step_id) && (
+                    <div className="action-step-entry__commands">
+                      {!retained(step.step_id) && (
+                        <button
+                          className="button"
+                          type="button"
+                          onClick={() => focusStep(step.step_id)}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <button
+                        className="button button--secondary"
+                        type="button"
+                        aria-label={`Move ${actionStepLabel(step.type)} up`}
+                        disabled={stepIndex === 0 || input(values.steps[stepIndex - 1].step_id)}
+                        onClick={() => onChange(moveActionStep(values, step.step_id, "up"))}
+                      >
+                        Up
+                      </button>
+                      <button
+                        className="button button--secondary"
+                        type="button"
+                        aria-label={`Move ${actionStepLabel(step.type)} down`}
+                        disabled={stepIndex === values.steps.length - 1}
+                        onClick={() => onChange(moveActionStep(values, step.step_id, "down"))}
+                      >
+                        Down
+                      </button>
+                      {!retained(step.step_id) && (
+                        <button
+                          className="button button--secondary"
+                          type="button"
+                          onClick={() => {
+                            const duplicateStepId = makeId(actionStepIdPrefix(step.type));
+                            onChange(duplicateActionStep(values, step.step_id, duplicateStepId));
+                            focusStep(duplicateStepId);
+                          }}
+                        >
+                          Duplicate
+                        </button>
+                      )}
+                      <button
+                        className="button button--secondary"
+                        type="button"
+                        onClick={() => onChange(removeActionStep(values, step.step_id))}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </div>
                 {selectedStepId === step.step_id ? (
                   <div className="action-step-entry__editor">
@@ -945,15 +989,17 @@ export function ActionEditorForm({
           </div>
         </section>
 
-        <details className="authoring-disclosure">
-          <summary>
-            <span>
-              <strong>Attributes</strong>
-              <small>Optional values such as range or resource cost</small>
-            </span>
-          </summary>
-          <div className="authoring-disclosure__body">{attributesEditor}</div>
-        </details>
+        {!sigil && (
+          <details className="authoring-disclosure">
+            <summary>
+              <span>
+                <strong>Attributes</strong>
+                <small>Optional values such as range or resource cost</small>
+              </span>
+            </summary>
+            <div className="authoring-disclosure__body">{attributesEditor}</div>
+          </details>
+        )}
 
         <FormValidationSummary
           visible={validationAttempted && Boolean(validationError)}
@@ -965,13 +1011,17 @@ export function ActionEditorForm({
         />
         <div className="template-editor__actions action-editor__footer">
           <button className="button" onClick={onSubmit} disabled={pending}>
-            {pending
-              ? editingActionId
-                ? "Saving…"
-                : "Creating…"
-              : editingActionId
-                ? "Save Action"
-                : "Create Action"}
+            {sigilInputs
+              ? pending
+                ? "Submitting…"
+                : "Submit for GM approval"
+              : pending
+                ? editingActionId
+                  ? "Saving…"
+                  : "Creating…"
+                : editingActionId
+                  ? "Save Action"
+                  : "Create Action"}
           </button>
           <button className="button button--secondary" onClick={onCancel} disabled={pending}>
             Cancel

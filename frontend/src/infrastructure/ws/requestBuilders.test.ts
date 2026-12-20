@@ -441,6 +441,9 @@ const requestBuilderByType = {
   imbue_sigil: requestBuilders.buildSigilNodeRequest,
   activate_sigil: requestBuilders.buildSigilNodeRequest,
   discharge_sigil: requestBuilders.buildSigilNodeRequest,
+  propose_sigil_action: requestBuilders.buildSigilNodeRequest,
+  review_sigil_action: requestBuilders.buildSigilNodeRequest,
+  sigil_command: requestBuilders.buildSigilNodeRequest,
   preview_sigil: requestBuilders.buildSigilNodeRequest
 } satisfies Record<ProtocolApplicationRequest["type"], unknown>;
 

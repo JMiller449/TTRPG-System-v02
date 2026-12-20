@@ -366,13 +366,13 @@ export function SheetActionsSection({
                           : `${entry.action.steps?.length ?? 0} authored steps`)}
                     </span>
                     <small>
-                      {entry.sourceItemName ? `${entry.sourceItemName} · ` : ""}
+                      {entry.sourceItemName && !entry.sigilId ? `${entry.sourceItemName} · ` : ""}
                       {rollMode === "normal" ? "Roll normal" : `Roll ${rollMode}`}
                       {commandVisibility === "gm" ? " · GM only" : " · Public"}
                     </small>
                   </button>
                   {Object.keys(entry.action.attributes ?? {}).length > 0 ||
-                  onPinnedActionIdsChange ||
+                  (onPinnedActionIdsChange && !entry.sigilId) ||
                   (canEdit && entry.bridge) ? (
                     <footer className="action-command-card__footer">
                       {Object.keys(entry.action.attributes ?? {}).length > 0 ? (
@@ -383,7 +383,7 @@ export function SheetActionsSection({
                         <span />
                       )}
                       <div className="action-command-card__controls">
-                        {onPinnedActionIdsChange ? (
+                        {onPinnedActionIdsChange && !entry.sigilId ? (
                           <button
                             type="button"
                             className="action-command-card__control"
@@ -539,7 +539,9 @@ export function SheetActionsSection({
                   {entry.consumeQuantity ? ` · consumes ${entry.consumeQuantity}` : ""}
                 </div>
               ) : null}
-              <div className="muted">Steps: {entry.action.steps?.length ?? 0}</div>
+              {!entry.sigilId && (
+                <div className="muted">Steps: {entry.action.steps?.length ?? 0}</div>
+              )}
               {Object.keys(entry.action.attributes ?? {}).length > 0 ? (
                 <SheetAttributesSection
                   definitions={attributeDefinitions}

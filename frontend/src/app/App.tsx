@@ -1,3 +1,4 @@
+import { SigilRequests } from "@/features/sigils/SigilRequests";
 import { SigilManagementPage } from "@/features/sigils/SigilManagementPage";
 import { useEffect, useState } from "react";
 import { shouldConnectApp } from "@/app/appConnection";
@@ -117,32 +118,34 @@ export function App(): JSX.Element {
 
   return (
     <div className={`r6-theme app-shell ${role === "player" ? "app-shell--player" : ""}`}>
-      <IntentFeedbackToasts />
+      <SigilRequests client={client}>
+        <IntentFeedbackToasts />
 
-      {role === "player" ? (
-        <ConsolePage client={client} />
-      ) : (
-        <div className="app-layout app-layout--gm">
-          <ConsoleSidebar
-            role="gm"
-            client={client}
-            activeView={gmView}
-            activeCharacterSection={activeCharacterSection}
-            activeActionSection={activeActionSection}
-            activeItemSection={activeItemSection}
-            onCharacterSectionChange={setActiveCharacterSection}
-            onActionSectionChange={setActiveActionSection}
-            onItemSectionChange={setActiveItemSection}
-            onNavigate={(view) => {
-              if (view === "create_template") {
-                dispatch({ type: "set_template_builder_sheet", sheetId: null });
-              }
-              dispatch({ type: "set_gm_view", view });
-            }}
-          />
-          <main className="app-main-panel app-main-panel--gm">{gmContent}</main>
-        </div>
-      )}
+        {role === "player" ? (
+          <ConsolePage client={client} />
+        ) : (
+          <div className="app-layout app-layout--gm">
+            <ConsoleSidebar
+              role="gm"
+              client={client}
+              activeView={gmView}
+              activeCharacterSection={activeCharacterSection}
+              activeActionSection={activeActionSection}
+              activeItemSection={activeItemSection}
+              onCharacterSectionChange={setActiveCharacterSection}
+              onActionSectionChange={setActiveActionSection}
+              onItemSectionChange={setActiveItemSection}
+              onNavigate={(view) => {
+                if (view === "create_template") {
+                  dispatch({ type: "set_template_builder_sheet", sheetId: null });
+                }
+                dispatch({ type: "set_gm_view", view });
+              }}
+            />
+            <main className="app-main-panel app-main-panel--gm">{gmContent}</main>
+          </div>
+        )}
+      </SigilRequests>
     </div>
   );
 }

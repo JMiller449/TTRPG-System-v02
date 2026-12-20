@@ -13,7 +13,7 @@ export function SigilPlayerAccess({ client }: { client: GameClient }): JSX.Eleme
   return (
     <fieldset className="sigil-player-access">
       <legend>Players who can create sigils</legend>
-      <p>Select the player characters allowed to create and edit sigils.</p>
+      <p>Choosing a creator replaces the previous one. Clear the selection to revoke access.</p>
       {players.map(([id, instance]) => (
         <label key={id}>
           <input

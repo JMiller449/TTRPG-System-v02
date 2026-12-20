@@ -9,7 +9,7 @@ import type { ServerEvent } from "@/domain/ipc";
 import { SigilManagementPage } from "./SigilManagementPage";
 
 describe("Sigil Management", () => {
-  it("submits activation with the selected character and renders server charge transitions", async () => {
+  it("hides the editor even when a non-author has a charged sigil", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const state = structuredClone(initialState);
     state.serverState.role = "player";
@@ -56,38 +56,10 @@ describe("Sigil Management", () => {
           </StoreContext.Provider>
         )
       );
-    const button = (name: string) =>
-      Array.from(container.querySelectorAll("button")).find(
-        (element) => element.textContent === name
-      )!;
     try {
       await render();
-      await act(async () => button("Fire sigil · 1 charged").click());
-      expect(container.textContent).toContain("Last imbuer: imbuer");
-      expect(container.textContent).not.toContain("Create sigil");
-      expect(container.textContent).not.toContain("Save configuration");
-      expect(container.textContent).not.toContain("Diameter in meters (required)");
-      await act(async () => button("Activate").click());
-      expect(client.sendProtocolRequest).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: "activate_sigil",
-          instance_id: "activator",
-          sigil_id: "sigil",
-          node_id: "root"
-        }),
-        "Activate sigil"
-      );
-      state.serverState.sigils = {
-        sigil: {
-          ...state.serverState.sigils.sigil,
-          revision: 2,
-          nodes: [{ ...state.serverState.sigils.sigil.nodes[0], charge: null }]
-        }
-      };
-      await render();
-      expect(container.textContent).toContain("Status: Uncharged");
-      expect(button("Activate").disabled).toBe(true);
-      expect(button("Recharge").disabled).toBe(false);
+      expect(container.textContent).toBe("");
+      expect(client.sendProtocolRequest).not.toHaveBeenCalled();
     } finally {
       await act(async () => root.unmount());
       container.remove();
@@ -132,7 +104,7 @@ describe("Sigil Management", () => {
       expect(create).toBeDefined();
       await act(async () => create.click());
       expect(container.textContent).toContain("Save configuration");
-      expect(container.textContent).toContain("Attach to inventory item (optional)");
+      expect(container.textContent).toContain("Inscribed item");
       state.serverState.persistentSheets.mage.can_inscribe_sigils = false;
       await render();
       expect(container.textContent).not.toContain("Create sigil");

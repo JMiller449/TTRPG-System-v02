@@ -719,9 +719,26 @@ class SigilChargePayload(ProtocolModel):
     imbuer_instance_id: str
     action_signature: str
     mana_paid: int
+    roll_mode_kind: Literal["none", "check", "damage"] = "none"
+    spell_name: str = ""
+
+
+class RimCirclePayload(ProtocolModel):
+    diameter: float
+    angle: float
 
 
 class SigilNodePayload(ProtocolModel):
+    rim: list[RimCirclePayload] = Field(default_factory=list)
+    x: float = 0
+    y: float = 0
+    group_id: str = ""
+    area: float = 0
+    multiplier: float = 1
+    invitation: str | None = None
+    recipient_id: str | None = None
+    requested_spell: str | None = None
+    recipient_name: str = ""
     id: str
     name: str
     diameter: float
@@ -734,6 +751,13 @@ class SigilNodePayload(ProtocolModel):
 
 
 class SigilPayload(ProtocolModel):
+    custom_actions: dict[str, str] = Field(default_factory=dict)
+    proposals: dict[str, ActionPayload] = Field(default_factory=dict)
+    holder_name: str = ""
+    creator_id: str = ""
+    location: str = ""
+    legacy: bool = False
+    item_name: str = ""
     id: str
     owner_instance_id: str
     nodes: list[SigilNodePayload]

@@ -15,6 +15,9 @@ export interface ItemSigilNode {
   sigilId: string;
   sigilName: string;
   node: SigilNodePayload;
+  circles?: SigilNodePayload[];
+  location?: string;
+  customActionId?: string;
 }
 
 export function itemSigilNodes(
@@ -29,9 +32,12 @@ export function itemSigilNodes(
     )
     .flatMap((sigil) =>
       sigil.nodes
-        .filter((node) => node.action_id)
+        .filter((node) => !sigil.legacy && (!node.group_id || node.group_id === node.id))
         .map((node) => ({
           sigilId: sigil.id,
+          circles: sigil.nodes.filter((n) => (n.group_id || n.id) === node.id),
+          location: sigil.location,
+          customActionId: sigil.custom_actions?.[node.id],
           sigilName: sigil.nodes.find((entry) => !entry.parent_id)?.name ?? sigil.id,
           node
         }))
@@ -47,9 +53,30 @@ export function selectChargedItemSigilActions(
     const item = state.serverState.items[bridge.item_id];
     if (!item || bridge.count !== 1) return [];
     return itemSigilNodes(state.serverState.sigils, instanceId, key).flatMap(
-      ({ sigilId, sigilName, node }) => {
-        const action = node.action_id ? state.serverState.actions[node.action_id] : undefined;
-        if (!node.charge || !action) return [];
+      ({ sigilId, node, circles, customActionId }) => {
+        const custom = customActionId ? state.serverState.actions[customActionId] : undefined;
+        if (!node.charge || circles?.some((circle) => !circle.charge)) return [];
+        const stored = new Map<string, number>();
+        for (const circle of circles ?? []) {
+          const name = circle.charge?.spell_name;
+          if (name) stored.set(name, (stored.get(name) ?? 0) + 1);
+        }
+        const action = {
+          id: custom?.id ?? node.charge.action_id,
+          name: custom?.name ?? node.name,
+          notes: [
+            "1 AP · 0 mana",
+            ...Array.from(stored, ([name, count]) => (count === 1 ? name : count + " × " + name))
+          ].join(" · "),
+          roll_mode_kind: custom
+            ? (custom.roll_mode_kind ?? "none")
+            : circles?.every(
+                  (circle) => circle.charge?.roll_mode_kind === node.charge?.roll_mode_kind
+                )
+              ? node.charge.roll_mode_kind
+              : ("none" as const),
+          steps: []
+        };
         return [
           {
             relationshipId: `sigil:${sigilId}:${node.id}`,
@@ -60,7 +87,7 @@ export function selectChargedItemSigilActions(
             sourceItemAvailability: "carried" as const,
             sigilId,
             sigilNodeId: node.id,
-            sigilName
+            sigilName: item.name
           }
         ];
       }

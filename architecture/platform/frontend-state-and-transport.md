@@ -59,8 +59,8 @@ roles use the shared grouped sidebar and navigation registry under
 each destination declaring which roles may see it. Characters is the default
 workspace for both roles. The GM additionally sees dedicated workspaces for
 templates, actions, items, formulas, attributes, proficiencies, conditions,
-effects, encounters, XP, action history, and state safety; the player sees Characters and Extension, plus Sigils when authoring is granted
-or an existing inscription is accessible. This visibility filtering is presentation behavior
+effects, encounters, XP, action history, and state safety; the player sees Characters and Extension, plus Sigils only when authoring is granted.
+The shared shell handles imbuement requests for both roles. This visibility filtering is presentation behavior
 and does not replace backend authorization or redaction.
 
 The shared console and status components under

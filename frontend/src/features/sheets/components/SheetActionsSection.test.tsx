@@ -21,7 +21,10 @@ describe("SheetActionsSection", () => {
     await act(async () => {
       root.render(
         <SheetActionsSection
-          assignedActions={[action]}
+          assignedActions={[
+            action,
+            { ...action, relationshipId: "sigil:s:n", sigilId: "s", sigilNodeId: "n" }
+          ]}
           actionDefinitions={{ action: action.action }}
           attributeDefinitions={{}}
           actionOrder={["action"]}
@@ -36,6 +39,10 @@ describe("SheetActionsSection", () => {
       );
     });
 
+    expect(container.querySelectorAll(".action-command-card")).toHaveLength(2);
+    expect(
+      [...container.querySelectorAll("button")].filter((b) => b.textContent === "Pin")
+    ).toHaveLength(1);
     const pinButton = [...container.querySelectorAll("button")].find(
       (button) => button.textContent === "Pin"
     );

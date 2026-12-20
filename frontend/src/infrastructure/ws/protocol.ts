@@ -72,6 +72,7 @@ export function parseProtocolServerEvent(payload: unknown): ProtocolServerEvent 
         isNullableString(payload.request_id)
       ) {
         return {
+          ...payload,
           type: "sigil_preview",
           sigil_id: payload.sigil_id,
           node_id: payload.node_id,

@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from backend.features.sigils.schema import (ActivateSigil, DeleteSigil, DischargeSigil, DuplicateSigil, ImbueSigil, PreviewSigil, SaveSigil, SetSigilAuthoringAccess, SigilPreview)
+from backend.features.sigils.schema import (ProposeSigilAction, ReviewSigilAction, SigilCommand, ActivateSigil, DeleteSigil, DischargeSigil, DuplicateSigil, ImbueSigil, PreviewSigil, SaveSigil, SetSigilAuthoringAccess, SigilPreview)
 from backend.features.auth.schema import Authenticate, AuthRole
 from backend.features.chat.schema import (
     GetRoll20BridgeStatus,
@@ -612,7 +612,7 @@ ApplicationRequest = Annotated[
     | SetContributionPoints
     | AdjustContributionPoints
     | SetPinnedInstanceActions
-    | ActivateSigil | DeleteSigil | DischargeSigil | DuplicateSigil | ImbueSigil | PreviewSigil | SaveSigil | SetSigilAuthoringAccess,
+    | ProposeSigilAction | ReviewSigilAction | SigilCommand | ActivateSigil | DeleteSigil | DischargeSigil | DuplicateSigil | ImbueSigil | PreviewSigil | SaveSigil | SetSigilAuthoringAccess,
     Field(discriminator="type"),
 ]
 

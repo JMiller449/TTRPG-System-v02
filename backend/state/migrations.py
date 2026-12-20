@@ -19,7 +19,7 @@ from backend.state.default_actions import (
 )
 from backend.state.models.damage import DAMAGE_TYPES
 
-CURRENT_STATE_SCHEMA_VERSION = 59
+CURRENT_STATE_SCHEMA_VERSION = 61
 
 _LEGACY_ITEM_REVIEW_NOTE = (
     "Migration note: legacy item effect text remains in the public description. "
@@ -3016,6 +3016,45 @@ def _migrate_v55_to_v56(envelope: PersistedEnvelope) -> PersistedEnvelope:
     return {"schema_version": 56, "state": state}
 
 
+def _migrate_v60_to_v61(envelope: PersistedEnvelope) -> PersistedEnvelope:
+    # Existing nodes are individually paid spells. Never infer rim membership.
+    from backend.features.sigils.geometry import arrange, layout
+    from backend.state.models.sigil import SigilNode
+    state = envelope["state"]
+    for record in state.get("sigils", {}).values():
+        if record.get("legacy"):
+            continue
+        nodes = [SigilNode.from_dict(raw) for raw in record["nodes"]]
+        try:
+            arrange(nodes)
+        except ValueError:
+            # Keep historical charges readable even for drawings that now need repair.
+            from math import pi
+            layout(nodes)
+            for node in nodes:
+                node.area = pi * (node.diameter / 2) ** 2
+                node.multiplier = node.diameter
+        for raw, node in zip(record["nodes"], nodes):
+            raw.update(rim=[], group_id=node.group_id, parent_id=node.parent_id,
+                       area=node.area, multiplier=node.multiplier, invitation=None,
+                       recipient_id=None, recipient_name="", requested_spell=None)
+        record["revision"] = record.get("revision", 0) + 1
+    return {"schema_version": 61, "state": state}
+
+
+def _migrate_v59_to_v60(envelope: PersistedEnvelope) -> PersistedEnvelope:
+    state = envelope["state"]
+    authors = [s for s in state.get("instanced_sheets", {}).values() if s.get("can_inscribe_sigils")]
+    if len(authors) > 1:
+        for sheet in authors:
+            sheet["can_inscribe_sigils"] = False
+    for sigil in state.get("sigils", {}).values():
+        sigil["creator_id"] = sigil["owner_instance_id"]
+        sigil["access_instance_ids"] = []
+        sigil["legacy"] = True
+    return {"schema_version": 60, "state": state}
+
+
 def _migrate_v58_to_v59(envelope: PersistedEnvelope) -> PersistedEnvelope:
     state = envelope["state"]
     for instance in state.get("instanced_sheets", {}).values():
@@ -3240,6 +3279,8 @@ MIGRATIONS: dict[int, Migration] = {
     56: _migrate_v56_to_v57,
     57: _migrate_v57_to_v58,
     58: _migrate_v58_to_v59,
+    59: _migrate_v59_to_v60,
+    60: _migrate_v60_to_v61,
 }
 
 

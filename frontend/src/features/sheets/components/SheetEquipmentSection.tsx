@@ -352,7 +352,7 @@ export function SheetEquipmentSection({
             actionSummaries.length +
             (entry.count === 1
               ? sigilEntries.filter(
-                  ({ node }) => node.charge && node.action_id && actionDefinitions[node.action_id]
+                  ({ node, circles }) => node.charge && circles?.every(circle => circle.charge)
                 ).length
               : 0);
           const activeEffects = selectActiveEquipmentEffects(augmentations, entry.relationship_id);
@@ -552,7 +552,7 @@ export function SheetEquipmentSection({
               (dense && item.can_contain_items) ? (
                 <div className="equipment-card__controls">
                   <div className="equipment-card__control-row">
-                    {canEditInventory ? (
+                    {canEditInventory && !sigilEntries.length ? (
                       <div className="equipment-card__quantity-control">
                         <span>Qty</span>
                         <div
@@ -630,7 +630,7 @@ export function SheetEquipmentSection({
                           {entry.equipped ? "Unequip" : "Equip"}
                         </button>
                       ) : null}
-                      {canManageInventory ? (
+                      {canManageInventory && !sigilEntries.length ? (
                         <button
                           type="button"
                           className="button button--secondary equipment-card__remove"

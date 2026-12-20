@@ -11,5 +11,5 @@ export function canAuthorSigils(state: AppState): boolean {
 }
 
 export function canOpenSigils(state: AppState): boolean {
-  return canAuthorSigils(state) || Object.keys(state.serverState.sigils).length > 0;
+  return canAuthorSigils(state);
 }

@@ -811,6 +811,128 @@ A spell entry should normally list:
 
 ---
 
+## 9.5 Sigil inscriptions
+
+**Each complete sigil stores one spell and holds one charge.** The GM and
+one designated player can draw inscriptions. Each inscription belongs to
+an individual item. For a stationary inscription, record the surface as an
+item and describe its location, such as the floor inside a gate.
+
+The creator chooses a specific spell Action for each sigil when drawing it.
+Only the imbuer needs to know that spell. The creator must have the item
+in hand to change its inscription.
+
+### Circles, sigils and arrays
+
+Measure diameters and positions in meters. A **circle** is a single drawn
+circle. A **sigil** is the complete drawing for one spell and one charge.
+
+| Term | Meaning |
+| --- | --- |
+| Core circle | The central circle of a sigil. Every sigil has exactly one. |
+| Simple sigil | A core circle that holds the spell itself. |
+| Composite sigil | An empty core with one or more satellite circles. Every satellite holds the same exact spell Action. They share one charge and one roll. |
+| Satellite circle | A smaller circle centered on the circumference of its core. A satellite cannot have satellites or children. |
+| Parent sigil | A sigil whose core directly encloses another complete sigil. |
+| Child sigil | A sigil enclosed by its nearest larger parent, including all of the child's satellites. |
+| Sibling sigils | Separate sigils with the same immediate parent. |
+| Root sigil | A sigil with no parent. Roots cannot be siblings. |
+| Sigil array | One root and all its descendants. Each array activates independently. |
+| Inscription | The entire drawing on an item or surface. It may contain several arrays. |
+
+Space satellite centers at equal angles around the core. For `n` satellites,
+the interval is `360° / n`. Each satellite must be smaller than the core.
+Satellites may vary in diameter. Only a satellite may cross its own core's
+circumference. Satellites cannot touch or overlap one another.
+
+Leave a positive gap between every other pair of boundaries. Even a very
+small gap is sufficient. Each child must fit entirely inside its parent's
+core, clear of its edge and satellites. Siblings and separate roots must
+stay apart. Moving a parent moves all its descendants.
+
+In Image C, Black with Red and Blue forms the root composite. Magenta is
+a simple child. Yellow with Green and Cyan forms the other child composite.
+Magenta and Yellow are siblings. The seven circles form one array with
+three spell bindings, three charges and three rolls.
+
+### Power multiplier
+
+Lowercase **`p`** is the power multiplier determined by the drawing **before
+any spell dice are rolled**. Calculate it separately for each complete sigil.
+
+| Sigil | Power multiplier |
+| --- | --- |
+| Single circle of diameter `d` | `p = d` |
+| Composite of `n` circles | `p = A × (d₁ + d₂ + … + dₙ)` |
+
+For a composite, include the empty core and every satellite
+once in the diameter sum. `A` is the area in square meters covered by those
+same circles, counting overlapping regions only once. Other sigils in the
+array contribute neither diameter nor area to this calculation.
+Keep the full precision of `A` and `p` until calculating the final cost or
+spell result.
+
+### Imbuement
+
+Every imbuement and recharge requires the spell chosen at inscription.
+The holder can request it from a player or NPC who knows the spell.
+The GM handles NPC imbuement. Each imbuement takes one minute at the table.
+
+For original spell mana cost `m`, the imbuer pays **`M = max(1, FLOOR(p × m))`**
+once per sigil. Apply the minimum of 1 mana even when `m` is zero.
+Insufficient mana prevents imbuement.
+
+Capture the imbuer's casting values and modifiers at imbuement, then award
+normal spell proficiency progress to the imbuer (§7.8). Later changes to the
+imbuer's statistics do not change the stored spell.
+
+### Activation and power
+
+Possession is sufficient. The item can be unequipped. Every sigil in the
+selected array must be charged. The holder spends **1 AP and 0 mana** to
+release all its spells and expend all its charges together. Activation grants
+no additional spell proficiency. Giving the item away preserves its charges.
+
+Roll each sigil's stored spell **once** on release. Let `s` be its unscaled
+spell result. Uppercase **`P`** is the resulting spell power, **`P = p × s`**.
+For a composite this gives `P_total = A × (d₁ + d₂ + … + dₙ) × s`.
+Reuse the same roll wherever that sigil's result is referenced. Apply §2.2
+to the final result. Each spell retains its own damage type, healing or
+other effect unless a custom interaction replaces that effect.
+
+### Firebolt examples
+
+Firebolt deals 1d6 damage and costs 10 mana before scaling.
+
+- **Single circle.** A 1 m circle has `p = 1`. The imbuer pays 10 mana.
+  A roll of 4 deals 4 damage.
+- **Composite.** Place the centers of two 0.6 m circles at opposite points
+  on the circumference of a 1 m empty core. Both satellites hold Firebolt.
+  Together the three circles cover approximately
+  1.1045 m². The multiplier is `p = A × (1 + 0.6 + 0.6) ≈ 2.4298`.
+  The imbuer pays `FLOOR(p × 10) = 24` mana. Roll 1d6 once. A roll of 4
+  deals `FLOOR(p × 4) = 9` damage.
+- **Parent and child.** A 2 m single-circle parent contains a 1 m
+  single-circle child, each inscribed for Firebolt. Their multipliers are
+  2 and 1. They cost 20 and 10 mana to imbue and release together for 1 AP.
+  Roll separately for each sigil. A parent roll of 4 and a child roll of 3
+  deal 8 and 3 damage respectively.
+
+### Custom interactions
+
+By default, each stored spell resolves its usual effects. The creator can
+propose an interaction specific to the item and its inscription location.
+GM approval creates a new Action for that interaction. It may order effects
+within the same activation, replace selected effects and combine the sigils'
+results using existing formulas. Unchanged effects resolve normally. The
+same charge requirements, activation cost and one-roll-per-sigil rule apply.
+
+The GM can edit the generated Action in the Action Builder. Using it as a
+template for another compatible inscription requires fresh GM approval
+and creates a separate Action.
+
+---
+
 # 10. Combat
 
 ## 10.1 Turn Order

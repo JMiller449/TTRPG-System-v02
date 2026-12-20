@@ -1,14 +1,9 @@
-import { SigilItemBinding } from "./SigilItemBinding";
-import { canAuthorSigils, canOpenSigils } from "./sigilAccess";
-import { SigilPlayerAccess } from "./SigilPlayerAccess";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useAppStore } from "@/app/state/useAppStore";
 import type { SigilPayload, SigilPreview } from "@/generated/backendProtocol";
-import { SigilNodeEditor } from "./SigilNodeEditor";
 import type { GameClient } from "@/hooks/useGameClient";
 import {
   buildDeleteSigilRequest,
-  buildDuplicateSigilRequest,
   buildSaveSigilRequest,
   buildSigilNodeRequest
 } from "@/infrastructure/ws/requestBuilders";
@@ -17,178 +12,209 @@ import { Field } from "@/shared/ui/Field";
 import { Panel } from "@/shared/ui/Panel";
 import { confirmDestructiveAction } from "@/shared/ui/confirmDestructiveAction";
 import { makeId } from "@/shared/utils/id";
-import { newNode, orderedTree } from "./sigilTree";
+import { canAuthorSigils } from "./sigilAccess";
+import { drawingError } from "./sigilPlacement";
+import { newNode } from "./sigilTree";
+import { SigilItemBinding } from "./SigilItemBinding";
+import { SigilNodeEditor } from "./SigilNodeEditor";
+import { SigilPlayerAccess } from "./SigilPlayerAccess";
+import { OpenSigilDialog } from "./sigilDialogContext";
+import { SigilInteraction } from "./SigilInteraction";
 import "./sigils.css";
+
+function positions(draft: SigilPayload) {
+  return draft.nodes.map(({ id, name, diameter, x, y, rim, action_id }) => ({
+    id,
+    name,
+    diameter,
+    x,
+    y,
+    rim,
+    action_id
+  }));
+}
 
 export function SigilManagementPage({ client }: { client: GameClient }): JSX.Element {
   const { state } = useAppStore();
-  const { sigils, persistentSheets, sheets, role } = state.serverState;
-  const [draft, setDraft] = useState<SigilPayload | null>(null);
-  const [nodeId, setNodeId] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [actorId, setActorId] = useState(state.uiState.activeSheetId ?? "");
-  const [error, setError] = useState("");
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [preview, setPreview] = useState<SigilPreview | null>(null);
-  const [visibility, setVisibility] = useState<"public" | "gm">("public");
-  const saved = draft ? sigils[draft.id] : undefined;
-  const node = draft?.nodes.find((entry) => entry.id === nodeId);
-  const owns = role === "gm" || draft?.owner_instance_id === state.uiState.activeSheetId;
+  const { sigils, role, persistentSheets, sheets } = state.serverState;
+  const gm = role === "gm";
   const canCreate = canAuthorSigils(state);
-  const manage = canCreate && owns;
-  const pending = pendingId !== null && state.uiState.pendingIntentIds.includes(pendingId);
-  const actorName = (id: string) => {
-    const instance = persistentSheets[id];
-    return instance ? (sheets[instance.parent_id]?.name ?? id) : id;
-  };
-
+  const [holder, setHolder] = useState(state.uiState.activeSheetId ?? "");
+  const actor = gm ? holder : (state.uiState.activeSheetId ?? "");
+  const [draft, setDraft] = useState<SigilPayload>();
+  const [selected, select] = useState("");
+  const [dirty, mark] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, wait] = useState("");
+  const [preview, show] = useState<SigilPreview>();
+  const open = useContext(OpenSigilDialog);
+  const saved = draft ? sigils[draft.id] : undefined;
+  const node = draft?.nodes.find((n) => n.id === selected) ?? draft?.nodes[0];
+  const reviewing = !!Object.keys(draft?.proposals ?? {}).length;
+  const custom = !!Object.keys(draft?.custom_actions ?? {}).length;
+  const locked = reviewing || custom || !!draft?.nodes.some((n) => n.charge);
+  const conflict = dirty && draft?.revision !== undefined && saved?.revision !== draft.revision;
+  const available = Object.values(sigils).filter(
+    (s) => gm || (s.creator_id === actor && s.owner_instance_id === actor)
+  );
+  function load(value?: SigilPayload) {
+    setDraft(value);
+    select(Object.keys(value?.proposals ?? {})[0] ?? value?.nodes[0]?.id ?? "");
+    mark(false);
+    setError("");
+  }
+  function change(value: SigilPayload) {
+    setDraft(value);
+    mark(true);
+    setError("");
+  }
+  function leave() {
+    return !dirty || window.confirm("Discard unsaved changes?");
+  }
+  useEffect(() => {
+    if (
+      !canCreate ||
+      (!gm &&
+        draft &&
+        (draft.owner_instance_id !== actor ||
+          (draft.revision !== undefined && (!saved || saved.owner_instance_id !== actor))))
+    ) {
+      load();
+      return;
+    }
+    if (!dirty && !pending && draft !== saved) setDraft(saved);
+  }, [saved, dirty, pending, canCreate, gm, actor, draft]);
   useEffect(
     () =>
       client.onEvent((event) => {
-        if (event.type === "sigil_preview" && event.requestId === pendingId)
-          setPreview(event.preview);
-        if (event.type === "error" && event.requestId === pendingId) setError(event.message);
+        if (!pending || !("requestId" in event) || event.requestId !== pending) return;
+        if (event.type === "error") {
+          wait("");
+          setError(event.message);
+        }
+        if (event.type === "snapshot" || event.type === "ack") {
+          wait("");
+          mark(false);
+        }
       }),
-    [client, pendingId]
+    [client, pending]
   );
-
   useEffect(() => {
-    if (saved && !dirty) setDraft(structuredClone(saved));
-  }, [saved, dirty]);
-
-  useEffect(() => {
-    if (!canCreate && dirty) {
-      setDraft(saved ? structuredClone(saved) : null);
-      setDirty(false);
-      setPreview(null);
-    }
-  }, [canCreate, dirty, saved]);
-
-  function submit(request: Parameters<GameClient["sendProtocolRequest"]>[0], label: string): void {
+    show(undefined);
+    if (
+      !draft ||
+      !canCreate ||
+      !!drawingError(draft.nodes) ||
+      !draft.nodes.every(
+        (n) => n.name.trim() && n.diameter > 0 && (n.rim ?? []).every((r) => r.diameter > 0)
+      )
+    )
+      return;
+    const id = makeId("request");
+    const stop = client.onEvent((event) => {
+      if (!("requestId" in event) || event.requestId !== id) return;
+      if (event.type === "sigil_preview") show(event.preview);
+      if (event.type === "error") setError(event.message);
+    });
+    const t = setTimeout(
+      () =>
+        client.sendProtocolRequest(
+          buildSigilNodeRequest(
+            "preview_sigil",
+            {
+              mode: "layout",
+              sigil_id: draft.id,
+              instance_id: draft.owner_instance_id,
+              node_id: draft.nodes[0].id,
+              nodes: positions(draft)
+            },
+            id
+          ),
+          "Preview arrangement"
+        ),
+      180
+    );
+    return () => {
+      clearTimeout(t);
+      stop();
+    };
+  }, [draft, client, canCreate]);
+  if (!canCreate) return <></>;
+  function submit(request: Parameters<GameClient["sendProtocolRequest"]>[0], label: string) {
     setError("");
-    setPendingId(request.request_id ?? null);
+    wait(request.request_id!);
     client.sendProtocolRequest(request, label);
   }
-  function save(): void {
-    if (!draft) return;
+  function save() {
+    if (!draft || !draft.item_relationship_id) return setError("Select an inventory copy.");
+    if (draft.nodes.some((n) => !n.action_id)) return setError("Choose a spell for every sigil.");
     if (
-      draft.nodes.some(
-        (entry) => !entry.name.trim() || !Number.isFinite(entry.diameter) || entry.diameter <= 0
+      !draft.nodes.every(
+        (n) => n.name.trim() && n.diameter > 0 && (n.rim ?? []).every((r) => r.diameter > 0)
       )
-    ) {
-      setError("Each node needs a name and a positive diameter.");
+    )
+      return setError("Each sigil needs a name and every circle needs a positive diameter.");
+    if (
+      draft.nodes.some((n) => n.invitation) &&
+      !window.confirm("Saving cancels pending imbuement requests. Continue?")
+    )
       return;
-    }
     submit(
       buildSaveSigilRequest(
         {
           sigil_id: draft.id,
           owner_instance_id: draft.owner_instance_id,
-          expected_revision: saved ? draft.revision : null,
+          expected_revision: draft.revision ?? null,
           item_relationship_id: draft.item_relationship_id,
-          access_instance_ids: draft.access_instance_ids,
-          nodes: draft.nodes.map(
-            ({ id, name, diameter, parent_id, action_id, mana_cost_step_ids, power_step_ids }) => ({
-              id,
-              name,
-              diameter,
-              parent_id,
-              action_id,
-              mana_cost_step_ids,
-              power_step_ids
-            })
-          )
+          location: draft.location,
+          nodes: positions(draft)
         },
         makeId("request")
       ),
       "Save sigil"
     );
-    // Retain the draft on rejection; reconcile only the successful correlated patch.
   }
-  useEffect(
-    () =>
-      client.onEvent((event) => {
-        if (event.type === "snapshot" && event.requestId === pendingId) {
-          setDirty(false);
-          if (draft && !(event.snapshot.sigils ?? []).some((entry) => entry.id === draft.id)) {
-            setDraft(null);
-          }
-        }
-      }),
-    [client, pendingId, draft]
-  );
-
-  function runtime(
-    type: "imbue_sigil" | "activate_sigil" | "discharge_sigil" | "preview_sigil"
-  ): void {
-    if (!draft || !node || !actorId) return;
-    submit(
-      buildSigilNodeRequest(
-        type,
-        {
-          sigil_id: draft.id,
-          node_id: node.id,
-          instance_id: actorId,
-          ...(type === "activate_sigil" ? { visibility } : {})
-        },
-        makeId("request")
-      ),
-      type === "preview_sigil"
-        ? "Preview sigil"
-        : type === "imbue_sigil"
-          ? "Imbue sigil"
-          : type === "activate_sigil"
-            ? "Activate sigil"
-            : "Discharge sigil"
-    );
+  function create(source?: SigilPayload) {
+    if (!leave()) return;
+    const circles = source
+      ? source.nodes.map((n) => ({
+          ...newNode(null),
+          name: n.name,
+          x: n.x,
+          y: n.y,
+          diameter: n.diameter,
+          rim: n.rim,
+          action_id: n.action_id
+        }))
+      : [newNode(null)];
+    change({
+      id: makeId("sigil"),
+      owner_instance_id: source?.owner_instance_id ?? actor,
+      nodes: circles,
+      location: source?.location ?? ""
+    });
+    select(circles[0].id);
   }
-
-  const canRuntime = saved && !dirty && !pending && node?.action_id && actorId;
-  const charged = Boolean(node?.charge);
-
-  if (!canOpenSigils(state)) return <></>;
-
   return (
     <Panel
       title="Sigil Management"
       variant="workspace"
-      subtitle="Browse saved sigils and configure inscriptions powered by existing Actions."
+      className="sigil-workspace"
+      subtitle="Draw an inscription on an inventory copy."
       actions={
-        canCreate && (
-          <button
-            className="button button--primary"
-            disabled={!actorId || pending}
-            onClick={() => {
-              const root = newNode(null);
-              setDraft({
-                id: makeId("sigil"),
-                owner_instance_id: actorId,
-                nodes: [root],
-                access_instance_ids: [],
-                item_relationship_id: null,
-                revision: 0
-              });
-              setNodeId(root.id);
-              setDirty(true);
-              setError("");
-            }}
-          >
-            Create sigil
-          </button>
-        )
+        <button
+          className="button button--primary"
+          disabled={!actor || !!pending}
+          onClick={() => create()}
+        >
+          Create sigil
+        </button>
       }
     >
-      {role === "gm" && (
+      {gm && (
         <details className="authoring-disclosure sigil-access-disclosure">
-          <summary>
-            <span>
-              <strong>Player creation access</strong>
-              <small>Choose who can create and edit sigils</small>
-            </span>
-          </summary>
-          <div className="authoring-disclosure__body">
-            <SigilPlayerAccess client={client} />
-          </div>
+          <summary>Player creation access</summary>
+          <SigilPlayerAccess client={client} />
         </details>
       )}
       <CatalogEditorLayout
@@ -196,248 +222,185 @@ export function SigilManagementPage({ client }: { client: GameClient }): JSX.Ele
         editorClassName="authoring-workspace__editor--vertical"
         catalog={
           <div className="sigil-list">
-            {Object.values(sigils).map((entry) => (
+            {gm && (
+              <Field label="Holder for new inscription">
+                <select value={actor} onChange={(e) => setHolder(e.target.value)}>
+                  <option value="">Select character</option>
+                  {Object.entries(persistentSheets).map(([id, s]) => (
+                    <option key={id} value={id}>
+                      {sheets[s.parent_id]?.name} · {id}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {available.map((s) => (
               <button
                 className="button button--secondary"
-                key={entry.id}
-                aria-pressed={draft?.id === entry.id}
+                key={s.id}
+                disabled={!!pending}
+                aria-pressed={draft?.id === s.id}
                 onClick={() => {
-                  setDraft(structuredClone(entry));
-                  setNodeId(entry.nodes.find((value) => !value.parent_id)?.id ?? null);
-                  setDirty(false);
-                  setPreview(null);
-                  setError("");
+                  if (leave()) load(s);
                 }}
               >
-                {entry.nodes.find((value) => !value.parent_id)?.name} ·{" "}
-                {entry.nodes.filter((value) => value.charge).length} charged
+                {s.nodes[0].name} · {s.item_name} · {s.nodes.filter((n) => n.charge).length}/
+                {s.nodes.length} charged{" "}
+                {Object.keys(s.proposals ?? {}).length > 0 && " · Pending GM review"}
               </button>
             ))}
-            {!Object.keys(sigils).length && <p>No sigils yet.</p>}
-            <Field label="Acting character">
-              <select
-                value={actorId}
-                disabled={pending}
-                onChange={(event) => {
-                  setActorId(event.target.value);
-                  setPreview(null);
-                }}
-              >
-                <option value="">Select character</option>
-                {Object.keys(persistentSheets).map((id) => (
-                  <option key={id} value={id}>
-                    {actorName(id)}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {!available.length && <p>No inscriptions in hand.</p>}
           </div>
         }
       >
         {draft && node ? (
           <div className="sigil-editor stack">
-            <div className="sigil-editor__heading">
-              <h3>{manage ? (saved ? "Edit Sigil" : "Create Sigil") : "View Sigil"}</h3>
-              <span className="muted">
-                {draft.nodes.length} nodes · {draft.nodes.filter((entry) => entry.charge).length}{" "}
-                charged
-              </span>
-            </div>
+            <h3>{draft.item_name || "New inscription"}</h3>
+            {gm && draft.holder_name && <p>Held by {draft.holder_name}</p>}
             {error && <p role="alert">{error}</p>}
-            {pending && <p role="status">Waiting for the server…</p>}
-            {saved && draft.revision !== saved.revision && dirty && (
-              <p role="alert">This sigil changed on the server. Reload before saving.</p>
-            )}
-            <section className="sigil-details-section stack">
-              <h3>Details</h3>
-              {manage && (
-                <SigilItemBinding
-                  sigil={draft}
-                  disabled={pending}
-                  onChange={(itemRelationshipId) => {
-                    setDraft({ ...draft, item_relationship_id: itemRelationshipId });
-                    setDirty(true);
-                    setPreview(null);
-                  }}
-                />
-              )}
-            </section>
-            <details className="authoring-disclosure" open>
-              <summary>
-                <span>
-                  <strong>Sigil hierarchy</strong>
-                  <small>Select a node to configure its inscription</small>
-                </span>
-              </summary>
-              <div className="authoring-disclosure__body">
-                <div className="sigil-tree" aria-label="Sigil hierarchy">
-                  {orderedTree(draft.nodes).map(({ node: entry, depth }) => (
-                    <button
-                      className="button button--secondary"
-                      key={entry.id}
-                      style={{ marginLeft: `${Math.min(depth, 12) * 1.25}rem` }}
-                      aria-pressed={entry.id === nodeId}
-                      onClick={() => {
-                        setNodeId(entry.id);
-                        setPreview(null);
-                      }}
-                    >
-                      {entry.name} · {entry.charge ? "Charged" : "Uncharged"}
-                      {depth > 12 ? ` · depth ${depth}` : ""}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </details>
-            {manage ? (
-              <SigilNodeEditor
-                draft={draft}
-                node={node}
-                editable={Boolean(manage && !pending)}
-                onChangeDraft={(value) => {
-                  setDraft(value);
-                  setDirty(true);
-                  setPreview(null);
-                }}
-                onSelectNode={setNodeId}
-                actorName={actorName}
-              />
-            ) : (
-              <p>
-                {node.name} · Diameter: {node.diameter} m · Action:{" "}
-                {node.action_id
-                  ? (state.serverState.actions[node.action_id]?.name ?? node.action_id)
-                  : "None"}
+            {draft.legacy && (
+              <p role="alert">
+                Legacy inscription. Historical casting values are unavailable. Discard old charges,
+                check positions and save before requesting new spells.
               </p>
             )}
-            <details className="authoring-disclosure" open>
-              <summary>
-                <span>
-                  <strong>Charge and activation</strong>
-                  <small>Preview cost, imbue, and use the selected node</small>
-                </span>
-              </summary>
-              <div className="authoring-disclosure__body stack">
+            {conflict && <p role="alert">The item changed. Reload to continue.</p>}
+            <SigilItemBinding
+              sigil={draft}
+              disabled={!!pending || (!!saved && !draft.legacy)}
+              onChange={(id) => change({ ...draft, item_relationship_id: id })}
+            />
+            {reviewing ? (
+              <p>Finish GM review before editing the inscription.</p>
+            ) : custom ? (
+              <p>
+                To edit the layout, spells or location, have the GM restore standard activation
+                first.
+              </p>
+            ) : null}
+            <Field label="Inscription location">
+              <input
+                disabled={!!pending || reviewing || custom}
+                value={draft.location ?? ""}
+                placeholder="Along the blade, on the floor…"
+                onChange={(e) => change({ ...draft, location: e.target.value })}
+              />
+            </Field>
+            <SigilNodeEditor
+              key={draft.id}
+              nodes={draft.nodes}
+              node={node}
+              locked={locked}
+              reviewing={reviewing}
+              disabled={!!pending}
+              select={select}
+              preview={preview}
+              change={(nodes) => change({ ...draft, nodes })}
+            />
+            {dirty ? (
+              <p>Save before requesting imbuement.</p>
+            ) : node.charge ? (
+              <div className="sigil-controls">
                 <p>
-                  Status: {charged ? "Charged" : "Uncharged"} · Last imbuer:{" "}
-                  {node.last_imbuer_instance_id ? actorName(node.last_imbuer_instance_id) : "None"}
+                  {node.charge.spell_name} · {node.charge.mana_paid} mana paid ·{" "}
+                  {node.charge.imbuer_instance_id}
                 </p>
-                <p>
-                  {preview && preview.sigil_id === draft.id && preview.node_id === node.id
-                    ? `Power multiplier: ${preview.multiplier} · Mana cost: ${preview.mana_cost}`
-                    : "Request a server preview to see the multiplier and mana cost."}
-                </p>
-                <div className="sigil-controls">
-                  <button
-                    className="button button--secondary"
-                    disabled={!canRuntime}
-                    onClick={() => runtime("preview_sigil")}
-                  >
-                    Preview cost
-                  </button>
-                  <button
-                    className="button button--secondary"
-                    disabled={!canRuntime || charged}
-                    onClick={() => runtime("imbue_sigil")}
-                  >
-                    {node.last_imbuer_instance_id ? "Recharge" : "Imbue"}
-                  </button>
-                  <label>
-                    Roll20 audience
-                    <select
-                      value={visibility}
-                      onChange={(event) => setVisibility(event.target.value as "public" | "gm")}
-                    >
-                      <option value="public">Public</option>
-                      <option value="gm">GM only</option>
-                    </select>
-                  </label>
-                  <button
-                    className="button button--secondary"
-                    disabled={!canRuntime || !charged}
-                    onClick={() => runtime("activate_sigil")}
-                  >
-                    Activate
-                  </button>
-                  <button
-                    className="button button--secondary"
-                    disabled={!canRuntime || !charged || !owns}
-                    onClick={() => {
-                      if (
-                        confirmDestructiveAction({
-                          action: "Remove",
-                          subject: `${node.name} charge`,
-                          consequence: "The stored charge will be discarded without a mana refund."
-                        })
-                      )
-                        runtime("discharge_sigil");
-                    }}
-                  >
-                    Discard charge
-                  </button>
-                </div>
-                {dirty && <p className="muted">Save configuration before imbuing or activating.</p>}
-              </div>
-            </details>
-            {manage && (
-              <div className="template-editor__actions sigil-editor__actions">
-                <button className="button" disabled={!manage || pending} onClick={save}>
-                  Save configuration
-                </button>
                 <button
-                  className="button button--secondary"
-                  disabled={!saved || pending}
-                  onClick={() => {
-                    if (saved) {
-                      setDraft(structuredClone(saved));
-                      setDirty(false);
-                      setPreview(null);
-                    }
-                  }}
-                >
-                  Reload
-                </button>
-                <button
-                  className="button button--secondary"
-                  disabled={!saved || !manage || pending}
-                  onClick={() =>
-                    submit(
-                      buildDuplicateSigilRequest(draft.id, makeId("request")),
-                      "Duplicate sigil"
-                    )
-                  }
-                >
-                  Duplicate sigil
-                </button>
-                <button
-                  className="button button--danger"
-                  disabled={!saved || !manage || pending}
+                  className="button"
+                  disabled={!!pending}
                   onClick={() => {
                     if (
-                      saved &&
+                      confirmDestructiveAction({
+                        action: "Remove",
+                        subject: node.name,
+                        consequence: "Discard the charge without a mana refund."
+                      })
+                    )
+                      submit(
+                        buildSigilNodeRequest(
+                          "discharge_sigil",
+                          {
+                            sigil_id: draft.id,
+                            node_id: node.id,
+                            instance_id: draft.owner_instance_id
+                          },
+                          makeId("request")
+                        ),
+                        "Discard charge"
+                      );
+                  }}
+                >
+                  Discard charge
+                </button>
+              </div>
+            ) : (
+              !draft.legacy && (
+                <button
+                  className="button"
+                  disabled={!!pending || !node.action_id}
+                  onClick={() => open({ sigilId: draft.id, nodeId: node.id, mode: "invite" })}
+                >
+                  {node.invitation ? "View request" : "Request imbuement"}
+                </button>
+              )
+            )}
+            {!dirty && !draft.legacy && node.group_id && (
+              <SigilInteraction
+                key={draft.id + ":" + node.group_id + ":" + draft.revision}
+                client={client}
+                sigil={draft}
+                group={node.group_id}
+                pending={!!pending}
+                submit={submit}
+              />
+            )}
+            <div className="sigil-controls sigil-editor__actions">
+              <button
+                className="button button--primary"
+                disabled={
+                  !!pending || conflict || !!drawingError(draft.nodes) || (!dirty && !draft.legacy)
+                }
+                onClick={save}
+              >
+                Save configuration
+              </button>
+              <button
+                className="button"
+                disabled={!!pending}
+                onClick={() => {
+                  if (leave()) load(saved);
+                }}
+              >
+                Reload
+              </button>
+              <button className="button" disabled={!!pending} onClick={() => create(draft)}>
+                Duplicate to another item
+              </button>
+              {saved && (
+                <button
+                  className="button button--danger"
+                  disabled={!!pending || dirty}
+                  onClick={() => {
+                    if (
                       confirmDestructiveAction({
                         action: "Delete",
                         subject: draft.nodes[0].name,
-                        consequence: "All nodes and stored charges will be removed."
+                        consequence: "Remove the inscription and all stored charges."
                       })
-                    ) {
+                    )
                       submit(
                         buildDeleteSigilRequest(draft.id, draft.revision ?? 0, makeId("request")),
                         "Delete sigil"
                       );
-                    }
                   }}
                 >
                   Delete sigil
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         ) : (
-          <div className="sigil-empty-state">
-            <h3>Select a sigil</h3>
-            <p className="muted">Select a sigil to view its charge and activation controls.</p>
-          </div>
+          <p>Select an inscription or create one.</p>
         )}
       </CatalogEditorLayout>
     </Panel>

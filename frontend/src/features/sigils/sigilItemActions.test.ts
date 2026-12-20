@@ -58,6 +58,30 @@ function fixture() {
 }
 
 describe("item-attached sigil Actions", () => {
+  it("projects an approved composite as one item Action and requires every child charge", () => {
+    const state = fixture();
+    const sigil = state.serverState.sigils.sigil;
+    const node = sigil.nodes[0];
+    node.rim = [{ diameter: 0.5, angle: 90 }];
+    sigil.nodes.push({ ...node, id: "child", parent_id: node.id, group_id: node.id, rim: [] });
+    state.serverState.actions.result = {
+      ...state.serverState.actions.spell,
+      id: "result",
+      name: "Ember pulse"
+    };
+    sigil.custom_actions = { root: "result" };
+    const entries = selectChargedItemSigilActions(state, "mage");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ actionId: "result", action: { name: "Ember pulse" } });
+    expect(buildAssignedActionInvocation(entries[0], "mage", "normal", "gm")).toMatchObject({
+      type: "activate_sigil",
+      sigil_id: "sigil",
+      node_id: node.id
+    });
+    sigil.nodes[1].charge = null;
+    expect(selectChargedItemSigilActions(state, "mage")).toEqual([]);
+  });
+
   it("attaches only to the exact item copy and removes the Action after discharge", () => {
     const state = fixture();
     const originalItem = structuredClone(state.serverState.items.sword);

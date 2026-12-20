@@ -367,6 +367,12 @@ class State:
     def to_dict(self, *, include_private: bool = False) -> dict[str, Any]:
         state = asdict(self)
         if not include_private:
+            for sigil in state["sigils"].values():
+                sigil.pop("proposals", None)
+                sigil.pop("source_signatures", None)
+                for node in sigil["nodes"]:
+                    if node["charge"]:
+                        node["charge"].pop("prepared", None)
             state.pop("sheet_access_codes", None)
             state.pop("direct_effect_projections", None)
             state.pop("xp_progression", None)

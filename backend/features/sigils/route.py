@@ -4,8 +4,8 @@ from backend.features.session.service import websocket_sessions
 from backend.protocol.socket import ActionExecutedEvent, StatePatchEvent
 from . import service
 from .schema import (
-    ActivateSigil, DeleteSigil, DischargeSigil, DuplicateSigil, ImbueSigil,
-    PreviewSigil, SaveSigil, SetSigilAuthoringAccess, SigilPreview,
+    ActivateSigil, SigilCommand, DeleteSigil, DischargeSigil, DuplicateSigil, ImbueSigil,
+    ProposeSigilAction, ReviewSigilAction, PreviewSigil, SaveSigil, SetSigilAuthoringAccess, SigilPreview,
 )
 
 
@@ -99,7 +99,40 @@ class PreviewSigilRoute(RequestRoute[PreviewSigil]):
         await websocket_sessions.send(session, result)
 
 
+class SigilCommandRoute(RequestRoute[SigilCommand]):
+    type_name = "sigil_command"
+    request_model = SigilCommand
+    emitted_event_models = (StatePatchEvent,)
+    minimum_role = "player"
+    client_generation = ClientGenerationMetadata(namespace="sigils", method_name="command")
+
+    async def handle(self, session: WebSocketSession, request: SigilCommand) -> None:
+        await service.command(request, session.role, session.assigned_instance_id)
+
+
+class ProposeSigilActionRoute(RequestRoute[ProposeSigilAction]):
+    type_name = "propose_sigil_action"
+    request_model = ProposeSigilAction
+    emitted_event_models = (StatePatchEvent,)
+    minimum_role = "player"
+    client_generation = ClientGenerationMetadata(namespace="sigils", method_name="proposeAction")
+
+    async def handle(self, session: WebSocketSession, request: ProposeSigilAction) -> None:
+        await service.interaction(request, session.role, session.assigned_instance_id)
+
+
+class ReviewSigilActionRoute(RequestRoute[ReviewSigilAction]):
+    type_name = "review_sigil_action"
+    request_model = ReviewSigilAction
+    emitted_event_models = (StatePatchEvent,)
+    minimum_role = "dm"
+    client_generation = ClientGenerationMetadata(namespace="sigils", method_name="reviewAction")
+
+    async def handle(self, session: WebSocketSession, request: ReviewSigilAction) -> None:
+        await service.interaction(request, session.role, session.assigned_instance_id)
+
+
 def register_routes(registry: RequestRegistry) -> None:
-    for route in (SetSigilAuthoringAccessRoute, SaveSigilRoute, DeleteSigilRoute, DuplicateSigilRoute, ImbueSigilRoute,
+    for route in (ProposeSigilActionRoute, ReviewSigilActionRoute, SigilCommandRoute, SetSigilAuthoringAccessRoute, SaveSigilRoute, DeleteSigilRoute, DuplicateSigilRoute, ImbueSigilRoute,
                   DischargeSigilRoute, ActivateSigilRoute, PreviewSigilRoute):
         registry.register(route())

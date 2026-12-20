@@ -363,17 +363,13 @@ class StateSyncService:
         role: SessionRole,
         assigned_instance_id: str | None = None,
     ) -> dict[str, Any]:
+        from backend.features.sigils.service import projection
+        state["sigils"] = projection(StateSingleton.getState(), assigned_instance_id, role == "dm")
         if role == "dm":
             return state
 
         for root in PRIVATE_STATE_ROOTS | DM_ONLY_STATE_ROOTS:
             state.pop(root, None)
-
-        from backend.features.sigils.service import can_access
-        state["sigils"] = {
-            key: value for key, value in state.get("sigils", {}).items()
-            if can_access(StateSingleton.getState().sigils[key], assigned_instance_id)
-        }
 
         # Players receive only the character they claimed. Dropping every other
         # spawned instance outright, rather than subtracting known-private
@@ -575,14 +571,12 @@ class StateSyncService:
                     )
                 )
                 continue
-            if segments and segments[0] == "sigils" and role != "dm":
-                # Whole-root projection also removes inscriptions after access revocation.
+            if segments and segments[0] == "sigils":
+                # Replace the visible registry on handoff or invitation changes.
                 if not any(item.path == "/sigils" for item in redacted_ops):
-                    from backend.features.sigils.service import can_access
-                    redacted_ops.append(PatchOp(op="set", path="/sigils", value={
-                        key: asdict(value) for key, value in StateSingleton.getState().sigils.items()
-                        if can_access(value, assigned_instance_id)
-                    }))
+                    from backend.features.sigils.service import projection
+                    redacted_ops.append(PatchOp(op="set", path="/sigils", value=projection(
+                        StateSingleton.getState(), assigned_instance_id, role == "dm")))
                 continue
             if role == "dm":
                 redacted_ops.append(op)
@@ -1788,6 +1782,9 @@ class StateSyncService:
             patch_ops: list[PatchOp] = []
             try:
                 result, ops = mutation(state)
+                if previous_state.sigils or any(k.startswith("sigil_result_") for k in state.actions):
+                    from backend.features.sigils.service import guard_inventory
+                    guard_inventory(previous_state, state)
                 from backend.features.augmentations.service import (
                     synchronize_equipment_augmentations_mutation,
                 )

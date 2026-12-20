@@ -34,7 +34,7 @@ persist committed results.
 [`backend/state/migrations.py`](../../backend/state/migrations.py) owns a
 sequential migration registry. Legacy unversioned files are treated as schema
 version 0 and upgraded one version at a time to the current schema, presently
-version 59. Future-version checkpoints are rejected rather than guessed at.
+version 60. Future-version checkpoints are rejected rather than guessed at.
 
 Migrations transform persisted JSON envelopes before `State.from_dict`
 constructs current models. New state-shape changes must add a sequential
@@ -127,6 +127,18 @@ action definitions retain their mechanics while no longer carrying a competing
 authored destination.
 
 ## Sigil authoring permission migration
+
+Schema version 61 keeps v60 sigil nodes as separate spell bindings, preserves
+paid charges and prepared casts, recalculates individual power and clears old
+invitations. The creator or GM must supply any missing spell before imbuement.
+Pre-v60 legacy records retain their manual recovery path.
+
+Schema version 60 retains old inscriptions for review, initializes creator
+identity from the old owner and removes sharing lists. If multiple creators
+were selected the GM must select one again. Legacy charges lack historical
+casting values and require discard and re-imbuement. New private checkpoints
+retain prepared casts and outstanding invitations.
+
 
 Schema version 59 adds `can_inscribe_sigils` to spawned instances, defaulting to
 false for existing characters. The GM explicitly selects authoring players;

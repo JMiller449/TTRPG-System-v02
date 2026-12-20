@@ -62,7 +62,6 @@ import {
   buildGetActionFormulaAuthoringMetadataRequest,
   buildLinkInstancedSheetProficiencyRequest,
   buildMoveInstancedSheetItemRequest,
-  buildSigilNodeRequest,
   buildAllocateInstancedSheetStatPointsRequest,
   buildAdjustContributionPointsRequest,
   buildAdjustInstancedSheetBaseStatRequest,
@@ -452,7 +451,7 @@ export function PlayerCharacterSheet({
     if (
       detail.reactions.current <= 0 &&
       detail.reactions.maximum > 0 &&
-      actionNeedsPointRefill(action.action, detail.reactions.current, detail.reactions.maximum)
+      (action.sigilId || actionNeedsPointRefill(action.action, detail.reactions.current, detail.reactions.maximum))
     ) {
       setPendingActionPointRefill({ action, rollMode, visibility });
       return;
@@ -824,16 +823,6 @@ export function PlayerCharacterSheet({
                     );
                     if (action) requestActionExecution(action, "normal", "public");
                   }}
-                  onRechargeSigil={(sigilId, nodeId) =>
-                    client.sendProtocolRequest(
-                      buildSigilNodeRequest(
-                        "imbue_sigil",
-                        { sigil_id: sigilId, node_id: nodeId, instance_id: detail.instance.id },
-                        makeId("request")
-                      ),
-                      "Recharge item sigil"
-                    )
-                  }
                   dense
                   items={items}
                   actionDefinitions={actionDefinitions}
@@ -1407,16 +1396,6 @@ export function PlayerCharacterSheet({
                 );
                 if (action) requestActionExecution(action, "normal", "public");
               }}
-              onRechargeSigil={(sigilId, nodeId) =>
-                client.sendProtocolRequest(
-                  buildSigilNodeRequest(
-                    "imbue_sigil",
-                    { sigil_id: sigilId, node_id: nodeId, instance_id: detail.instance.id },
-                    makeId("request")
-                  ),
-                  "Recharge item sigil"
-                )
-              }
               items={items}
               actionDefinitions={actionDefinitions}
               attributeDefinitions={attributeDefinitions}

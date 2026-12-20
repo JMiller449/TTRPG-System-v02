@@ -143,7 +143,7 @@ def _compose_roll20_template_roll(
         fields.append(f"{{{{charname={actor}}}}}")
         message = " ".join(fields)
     else:
-        fields = [f"&{{template:default}} {{{{name={title} — {actor}}}}}"]
+        fields = [f"&{{template:default}} {{{{name={title} â€” {actor}}}}}"]
         fields.extend(
             f"{{{{{label}=[[{expression}]]}}}}"
             for label, expression in zip(labels, expressions, strict=True)
@@ -646,7 +646,7 @@ def _evaluate_action_formula(
         source_item_relationship_id=source_item_relationship_id,
         semantic_tags=semantic_tags,
     )
-    modifiers = _matching_formula_effects(state, getattr(formula_root, "formula_actor", actor), context)
+    modifiers = () if getattr(formula_root, "prepared_cast", False) else _matching_formula_effects(state, getattr(formula_root, "formula_actor", actor), context)
     _validate_matching_formula_effects(
         state=state,
         formula_root=formula_root,
@@ -667,7 +667,7 @@ def _scale_sigil_value(formula_root: RuntimeFormulaContext, step_id: str, value:
     result = value * multiplier
     if not isfinite(result):
         raise ValueError("Scaled sigil power must be finite.")
-    return normalize_numeric_result(result)
+    return floor(result)
 
 
 def _resolve_action_numeric_value(
@@ -877,6 +877,8 @@ def _resolve_action(
     source_item_relationship_id: str | None = None,
     state: State | None = None,
 ) -> ResolvedAction:
+    if action_id.startswith("sigil_result_"):
+        raise ValueError("Activate this Action through its charged inscription.")
     current_state = _state() if state is None else state
     action = current_state.actions.get(action_id)
     if action is None:
@@ -1062,6 +1064,53 @@ def _add_missing_action_proficiency_mutations(
         )
         ops.append(state_sync_service.add_mutation(state, path, bridge))
     return ops
+
+
+def gain_explicit_proficiency(state: State, current_actor: RuntimeActor, proficiency_id: str,
+                              amount: int) -> tuple[list[PatchOp], str, float]:
+    ops: list[PatchOp] = []
+    bridge_key = _proficiency_bridge_key(
+        current_actor,
+        proficiency_id,
+    )
+    bridge = current_actor.active_sheet.proficiencies[bridge_key]
+    growth_points = growth_points_after_uses(
+        state,
+        sheet_id=current_actor.sheet_id,
+        instance_id=(
+            current_actor.actor_id
+            if current_actor.instance is not None
+            else None
+        ),
+        bridge=bridge,
+        quantity=amount,
+    )
+    use_count_path = state_sync_service.join_path(
+        current_actor.mutation_root,
+        current_actor.actor_id,
+        "proficiencies",
+        bridge_key,
+        "use_count",
+    )
+    ops.append(
+        state_sync_service.increment_mutation(
+            state, use_count_path, amount
+        )
+    )
+    ops.append(
+        state_sync_service.set_mutation(
+            state,
+            state_sync_service.join_path(
+                current_actor.mutation_root,
+                current_actor.actor_id,
+                "proficiencies",
+                bridge_key,
+                "growth_points",
+            ),
+            growth_points,
+        )
+    )
+    return ops, bridge_key, growth_points
 
 
 def _gain_action_proficiency_use_mutations(
@@ -1488,7 +1537,7 @@ async def perform_action(
     )
     if sigil_request is not None:
         from backend.features.sigils.service import activation_binding
-        _, _, _, resolution = activation_binding(_state(), sigil_request, actor_role, assigned_instance_id)
+        _, _, resolution, _, _ = activation_binding(_state(), sigil_request, actor_role, assigned_instance_id)
     else:
         resolution = _resolve_action(
             actor.active_sheet,
@@ -1521,11 +1570,13 @@ async def perform_action(
             state
         )
         current_actor = resolve_runtime_actor(request.sheet_id, state=state)
-        sigil_node = None
+        group = []
+        power = {}
+        modes = {}
         formula_actor = current_actor
         if sigil_request is not None:
             from backend.features.sigils.service import activation_binding
-            current_sigil, sigil_node, formula_actor, current_resolution = activation_binding(
+            current_sigil, group, current_resolution, power, modes = activation_binding(
                 state, sigil_request, actor_role, assigned_instance_id)
         else:
             current_resolution = _resolve_action(
@@ -1557,18 +1608,18 @@ async def perform_action(
         )
 
         formula_root.formula_actor = formula_actor
-        formula_root.power_multipliers = (
-            {key: sigil_node.diameter for key in sigil_node.power_step_ids} if sigil_node else {}
-        )
+        formula_root.power_multipliers = power
+        formula_root.prepared_cast = bool(group)
         applied_mutations: list[str] = []
+        if group:
+            ops.append(_adjust_action_points_mutation(state, current_actor.actor_id, -1))
+            applied_mutations.append("reactions-=1")
         emitted_messages: list[ActionHistoryText] = []
         roll_mode_requires_transform = False
         roll_mode_applied = False
         unresolved_roll_mode = request.roll_mode
 
         for step in current_steps:
-            if sigil_node is not None and step.step_id in sigil_node.mana_cost_step_ids:
-                continue
             if isinstance(step, AdjustActionPointsStep):
                 instance_id = _required_instance_id(current_actor, "Action point")
                 delta = -step.amount if step.operation == "consume" else step.amount
@@ -1579,7 +1630,7 @@ async def perform_action(
                 expressions: list[str] = []
                 step_mode_applied = False
                 step_mode_label: str | None = None
-                for roll in step.rolls:
+                for roll_index, roll in enumerate(step.rolls):
                     roll_formula, formula_id = _resolve_formula_value(state, roll.value)
                     execution_context = _formula_execution_context(
                         roll_formula,
@@ -1588,7 +1639,7 @@ async def perform_action(
                         formula_id=formula_id,
                         source_item_relationship_id=current_resolution.source_item_bridge_key,
                     )
-                    modifiers = _matching_formula_effects(state, formula_actor, execution_context)
+                    modifiers = () if group else _matching_formula_effects(state, formula_actor, execution_context)
                     formula_root.validate_formula(state, roll_formula)
                     _validate_matching_formula_effects(
                         state=state,
@@ -1610,6 +1661,8 @@ async def perform_action(
                         if current_action.roll_mode_kind == "check"
                         else request.roll_mode
                     )
+                    if effective_roll_mode == "normal":
+                        effective_roll_mode = modes.get(step.step_id, "normal")
                     if effective_roll_mode != "normal":
                         roll_mode_requires_transform = True
                         unresolved_roll_mode = effective_roll_mode
@@ -1623,8 +1676,9 @@ async def perform_action(
                             "critical": "Critical",
                         }.get(effective_roll_mode)
                     step_mode_applied = step_mode_applied or mode_applied
-                    if step.step_id in formula_root.power_multipliers:
-                        expression = f"({expression}) * {formula_root.power_multipliers[step.step_id]}"
+                    scale_key = f"{step.step_id}:{roll_index}"
+                    if scale_key in formula_root.power_multipliers:
+                        expression = f"floor(({expression}) * {formula_root.power_multipliers[scale_key]})"
                     expressions.append(expression)
                 message = _compose_roll20_template_roll(
                     step,
@@ -1661,7 +1715,7 @@ async def perform_action(
                         current_resolution.source_item_bridge_key
                     ),
                 )
-                modifiers = _matching_formula_effects(
+                modifiers = () if group else _matching_formula_effects(
                     state,
                     formula_actor,
                     execution_context,
@@ -1687,6 +1741,8 @@ async def perform_action(
                     if current_action.roll_mode_kind == "check"
                     else request.roll_mode
                 )
+                if effective_roll_mode == "normal":
+                    effective_roll_mode = modes.get(step.step_id, "normal")
                 if effective_roll_mode != "normal":
                     roll_mode_requires_transform = True
                     unresolved_roll_mode = effective_roll_mode
@@ -1697,7 +1753,7 @@ async def perform_action(
                 message = _format_roll20_inline_roll_message(message)
                 if step.step_id in formula_root.power_multipliers:
                     multiplier = formula_root.power_multipliers[step.step_id]
-                    message = re.sub(r"\[\[(.*?)\]\]", lambda match: f"[[({match.group(1)}) * {multiplier}]]", message)
+                    message = re.sub(r"\[\[(.*?)\]\]", lambda match: f"[[floor(({match.group(1)}) * {multiplier})]]", message)
                 message = _apply_roll20_message_visibility(
                     message,
                     request.visibility,
@@ -1928,47 +1984,9 @@ async def perform_action(
                     ),
                     label="Proficiency use gain amount",
                 )
-                bridge_key = _proficiency_bridge_key(
-                    current_actor,
-                    step.proficiency_id,
-                )
-                bridge = current_actor.active_sheet.proficiencies[bridge_key]
-                growth_points = growth_points_after_uses(
-                    state,
-                    sheet_id=current_actor.sheet_id,
-                    instance_id=(
-                        current_actor.actor_id
-                        if current_actor.instance is not None
-                        else None
-                    ),
-                    bridge=bridge,
-                    quantity=amount,
-                )
-                use_count_path = state_sync_service.join_path(
-                    current_actor.mutation_root,
-                    current_actor.actor_id,
-                    "proficiencies",
-                    bridge_key,
-                    "use_count",
-                )
-                ops.append(
-                    state_sync_service.increment_mutation(
-                        state, use_count_path, amount
-                    )
-                )
-                ops.append(
-                    state_sync_service.set_mutation(
-                        state,
-                        state_sync_service.join_path(
-                            current_actor.mutation_root,
-                            current_actor.actor_id,
-                            "proficiencies",
-                            bridge_key,
-                            "growth_points",
-                        ),
-                        growth_points,
-                    )
-                )
+                gain_ops, bridge_key, growth_points = gain_explicit_proficiency(
+                    state, current_actor, step.proficiency_id, amount)
+                ops.extend(gain_ops)
                 applied_mutations.append(
                     f"proficiencies.{bridge_key}.use_count+={amount};"
                     f"growth_points={growth_points}"
@@ -2138,12 +2156,13 @@ async def perform_action(
                     f"items.{current_resolution.source_item_bridge_key}.equipped=false"
                 )
 
-        if sigil_node is not None:
+        if group:
             from backend.features.sigils.service import sigil_op
-            sigil_node.charge = None
+            for circle in group:
+                circle.charge = None
+                applied_mutations.append(f"sigils.{current_sigil.id}.{circle.id}.discharged")
             current_sigil.revision += 1
             ops.append(sigil_op(state, current_sigil))
-            applied_mutations.append(f"sigils.{current_sigil.id}.{sigil_node.id}.discharged")
         return (applied_mutations, emitted_messages, bool(ops)), ops
 
     async def deliver_messages(

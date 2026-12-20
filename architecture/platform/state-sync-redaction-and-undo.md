@@ -100,11 +100,12 @@ and must not be relied on to protect data.
 
 ## Sigil visibility
 
-Sigils have a separate owner/access projection. Players receive only inscriptions
-owned by or shared with their claimed instance. Sigil patches replace the visible
-registry, including on access revocation, preventing retained stale inscriptions.
-Imbuement and discharge use the same serialized mutation transaction; activation
-commits charge consumption with the existing acknowledged Action transaction.
+Sigil patches replace the visible registry on handoff or invitation changes.
+Players see held inscriptions and individual sigils awaiting their response.
+Only the GM and authorized creator in possession can see pending custom Actions.
+Private prepared steps are excluded from session snapshots and patches.
+The same transaction protects charged inventory copies against removal and
+stacking. Acknowledged activation consumes one AP and all charges in the selected array.
 See [Sigil inscriptions](../features/sigil-inscriptions.md).
 
 ## State replacement

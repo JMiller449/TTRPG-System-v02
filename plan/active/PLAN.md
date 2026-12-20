@@ -47,6 +47,318 @@ The app is not a full VTT. Maps, token targeting, initiative, turn automation, c
   Violentmonkey userscript bridge. Roll20 never mutates backend state.
 - Roll20 chat is the table play log. The in-app action history is a bounded backend-owned audit/status stream, not a second authoritative roll log.
 
+## Sigil arrays and satellite geometry — implemented (2026-12-18)
+
+- [x] Added a [one-page guide for players, creators and the GM](../../reference-docs/sigil-quick-guide.md)
+  covering imbuement, activation, handoffs, array placement and custom Actions.
+
+This clarification supersedes earlier descriptions of contact-based activation
+and rim placement. See [§9.5](../../reference-docs/Chip_TTRPG_System.md#95-sigil-inscriptions)
+for the official terms and [sigil architecture](../../architecture/features/sigil-inscriptions.md)
+for the implementation.
+
+- [x] Steps 1–3. Reproduced the contact-based sibling label and placement
+  shortcut. Confirmed that roots are independent and siblings share a parent.
+  A composite's empty core contributes geometry and power. Every satellite
+  shares the exact spell, charge and roll of that sigil.
+- [x] Steps 4–5. Approved using one binding per sigil and retaining the
+  existing wire format. Derive arrays by strict containment. Allow any
+  positive clearance above numerical noise. Validate diameters, equal angular
+  intervals and boundary clearance on the server. Preserve existing records
+  for review if a drawing needs correction.
+- [x] Step 6. Added separate root creation, placement inside a common parent,
+  automatic satellite spacing and rotation, descendant movement and cancelled
+  invalid drops. Fixed a toolbar height change that shifted the diagram
+  during selection. Confirmed the seven-circle Image C layout and another
+  root on one item in the isolated browser. A drag of (−40, +5) pixels moved
+  all seven circles together and left the other root stationary. Verified
+  collision rollback and opposite satellites after rotation.
+- [x] Full suites passed with 739 backend tests and 623 frontend tests.
+  Scoped ESLint, TypeScript and production build passed. Existing warnings
+  concern the modal input test and the size of the main production bundle.
+
+## Composite sigils and custom activation — implemented (2026-12-18)
+
+Steps 1–3 established the rules in
+[§9.5](../../reference-docs/Chip_TTRPG_System.md#95-sigil-inscriptions)
+and identified the changes below. See the
+[current architecture](../../architecture/features/sigil-inscriptions.md)
+for the implemented behavior and Step 6 for verification.
+
+### Confirmed behavior
+
+- A circle is part of a drawing. A complete sigil has one required spell,
+  one charge and its own power calculation. A connected arrangement releases
+  its sigils together for 1 AP and zero activation mana. Parent and child
+  sigils contribute no area or power to one another.
+- Image C has three spell bindings. Black with red and blue forms the parent.
+  Magenta and yellow with green and cyan are the two child sigils. Image D
+  has one spell binding. All three spells in C release on the same activation.
+- Roll the stored spell once per complete sigil on release. Image C has three
+  rolls, D has one and E has two. Reuse that sigil's result `s` across its
+  circles and any custom steps that reference it. A single circle gives
+  `P = d × s`. A composite gives `P_total = A × sum(d_i × s)`, where A
+  counts the area of that sigil's circles only, with overlaps counted once.
+- [x] Documented the confirmed pre-roll power multiplier in §9.5 with
+  worked Firebolt examples. Use `p = d` for a single circle and
+  `p = A × sum(d_i)` for a composite. Preserve full precision until
+  applying `M = max(1, FLOOR(p × m))` at imbuement or §2.2 rounding to
+  `P = p × s` at release.
+- Choose the exact spell Action at inscription. Only the imbuer must know
+  the spell. Every charge and recharge must match, including NPC requests.
+- Standard activation releases the stored effects. An optional GM-approved
+  interaction belongs to the inscription on that item copy. It can sequence
+  effects, replace selected effects and combine existing formula outputs.
+  Each custom interaction or result creates a new persistent Action. Keep
+  the ordinary inventory and sheet Action experience for holders.
+- The GM can edit a generated Action directly in the existing Action Builder.
+  Validated changes apply to its linked inscription. Reusing an approved
+  Action as a template for a compatible inscription starts an independent
+  draft with remapped spell inputs. Require fresh GM approval and create a
+  separate Action. Do not copy charges, caster values or approval.
+
+### Findings and reuse from the initial investigation
+
+- [Geometry](../../backend/features/sigils/geometry.py) previously used one
+  connected component for both area and activation. Running approximate C
+  and D layouts through it produced seven and three charge slots respectively,
+  each with a single shared area. Separate stable sigil identity and circle
+  membership from activation grouping. Reuse the union calculation within
+  each sigil. Explicit membership avoids guessing intent from near-rim drops.
+- [Save and imbuement](../../backend/features/sigils/service.py) reject a
+  spell on save and allow the recipient to choose later. Reuse the tagged
+  [spell catalog and known-spell check](../../backend/features/sigils/casting.py).
+  Expose the catalog before saving. Persist the required Action ID separately
+  from charge and invitation state. Enforce it on save, invite, quote, accept,
+  recharge and release. Keep it across discharge, transfer and duplication.
+- Follow [contextual Action editing](../../frontend/src/features/sheets/components/TemplateContextualCreateDialog.tsx).
+  Reuse [ActionEditorForm](../../frontend/src/features/actions/components/ActionEditorForm.tsx),
+  its step ordering and validation, the shared Formula picker, customization,
+  [FormulaVariableInput](../../frontend/src/features/variables/components/FormulaVariableInput.tsx)
+  and backend variable metadata. Offer existing spell outputs by sigil ID,
+  source step ID and result index. Display friendly names even when the same
+  spell appears twice. Keep optional controls inside Sigils.
+- [Action validation](../../backend/features/sheet_admin/actions/schema.py)
+  requires calculated inputs to precede their use. Generate read-only source
+  inputs for the definition and bind them to prepared casts at release. Validate
+  the combined steps and preserve required calculations when replacing
+  output steps. Resolve every mechanical
+  output to a stored spell or an allowed existing formula. Check references
+  and arithmetic on the backend. Reuse the existing expression evaluator.
+- The [normal Action save path](../../backend/features/sheet_admin/actions/service.py)
+  promotes customized formulas into the shared catalog. Use the editor's
+  submit callback for a private proposal instead. Reuse the pending/review
+  pattern from [item proposals](../../backend/features/sheet_admin/items/service.py)
+  with separate sigil permissions and payloads. Item review itself grants an
+  inventory copy. Sigil review must never do so or grant catalog edit access.
+- On GM approval, reuse `build_action_creation_mutations` as the existing
+  [item wizard](../../backend/features/sheet_admin/items/service.py) does.
+  Create the Action and any required Formula definitions, link the new Action
+  ID to this inscription and record approval in one state-sync transaction.
+  Bind to the specific inventory relationship, never a shared item grant.
+  Store input references in the definition. Keep private cast values out
+  of both catalogs. A rejected or superseded proposal creates no definitions.
+- [Normal Action resolution](../../backend/features/sheet_runtime/service.py)
+  permits direct GM execution and assigned or item-granted player Actions.
+  Mark generated Actions as sigil-only and enforce it on the backend for
+  direct execution, assignment, grants and spell selection. Guard catalog
+  edits and deletion of referenced definitions. Invalidate outdated reviews.
+- Reuse [prepared casts](../../backend/features/sigils/casting.py) and the
+  [sheet runtime](../../backend/features/sheet_runtime/service.py) for one
+  activation transaction, AP, discharge, history, Roll20 and rollback. For
+  custom effects, resolve the approved Action with this charge's values
+  and retain its ID in history. Repeated activations use the same definition.
+  Standard release keeps the existing temporary execution path. Restrict
+  proposed steps and aliases on the server. Prevent extra costs, progression,
+  arbitrary state writes and accidental application of damage to the holder.
+  Roll20 returns delivery status only. Shared numeric results need one backend
+  calculation reused by every dependent step, including displayed output.
+  Preserve ordinary Roll20 dice when only a chat expression is needed.
+
+### Safeguards identified during investigation
+
+- Recommend binding approval to the item copy, layout, location, spell
+  requirements, referenced effects and interaction revision. Recharging and
+  handing over the same item should preserve approval. Creator edits need
+  fresh review. Treat an explicit GM save as approval after validating it
+  against the linked inscription. Never expose prepared casts or private proposals
+  through player snapshots, patches, replay or invitations. Never silently
+  run a stale interaction or both a replacement and its original effect.
+- Existing saves cannot reliably identify intended composites. Preserve
+  existing paid charges and frozen casts. Require explicit review before
+  regrouping circles or assigning missing spell requirements. Never merge
+  paid charges automatically.
+- Drawing decision for §9.5. Use explicit membership. Dragging a central
+  circle moves its rim circles. Dragging a rim circle changes its angle.
+  Free movement changes containment and array membership, never the number
+  of spells. The later geometry clarification requires a gap between sigils.
+- Baseline on the current implementation passed 182 backend tests and 128
+  frontend tests covering sigils and related Action, Formula and runtime
+  behavior. New coverage will need C/D/E roll counts, wrong-spell recharge,
+  direct GM edits, independent template copies with fresh approval,
+  partial replacements, repeated references to the same roll, approval
+  invalidation, private replay, transfer, copy, migration and failure rollback.
+  Check that approval creates exactly one Action per custom result, retries
+  are safe, normal activation creates none and direct use cannot bypass charges.
+
+### Step 4 — implementation order and verification
+
+1. In `backend/state/models/sigil.py`, keep stable node IDs for complete
+   sigils and store rim diameters and angles on their owner. Migrate v60
+   records one-to-one, preserving charges and known bindings. Expire obsolete
+   invitations and flag missing bindings for review. Retain pre-v60 recovery.
+2. In `geometry.py`, expand rim positions for contact tests. Run the existing
+   area integral per sigil. Derive the nearest enclosing parent and connected
+   groups separately. Use that multiplier in `casting.prepare` and release.
+   Check §9.5's 24-mana, 9-damage Firebolt and independent parent/child costs.
+3. Extend sigil schemas, routes, state projection and typed request builders.
+   Use existing server spell metadata for design and validate the binding at
+   every transition. Regenerate the protocol. Test mismatches, replay and
+   visibility for author, holder, remote imbuer, NPC and GM.
+4. In `backend/features/sigils/`, add private interaction proposal and
+   GM review. Use stable source identities, earlier calculated values and
+   ordered retained effects. Use the shared Action creation transaction,
+   the Action editor update path and runtime guards. Test denial, stale
+   approval, edits, copies, single evaluation and atomic failure.
+5. Adapt the existing sigil diagram, request dialog and inventory selectors.
+   Embed ActionEditorForm with the shared Formula controls, filtered steps,
+   source descriptions, template selection and a GM review view. Keep
+   activation in both existing character Action surfaces. Test locks,
+   redraw, duplicate spells, required bindings and projected custom Actions.
+6. Check backup/reload, type generation, frontend build, backend and frontend
+   suites. Exercise a representative complete flow with isolated data. Update
+   current architecture and record remaining integration limitations.
+
+### Step 5 — self-review
+
+Approved with revisions. Treat group identity and sigil identity separately.
+Never infer a composite from overlap or combine old charges. Keep proposals
+private until approved and avoid changes to shared item grants. Generate
+only the result Action on approval. Retain the source spell and its stored
+values. Revalidate read-only inputs, changed definitions and dependent steps
+before spending anything. Guard the ordinary Action execution path including
+GM execution. A copied template needs its own approval. No live save conversion
+or changes to Roll20, targeting or combat automation are required for testing.
+
+### Step 6 — implementation and verification
+
+- [x] Added explicit rim membership, per-sigil area and power, required
+  spell selection, independent charge slots and a single activation per
+  connected group. Schema v61 keeps paid v60 casts separate and expires
+  outstanding quotes. Unbound designs require spell selection before use.
+- [x] Added private proposals, GM review and item-specific result Actions
+  through the existing Action and Formula builders. The GM can edit linked
+  Actions. Copying a template requires matching spell IDs in the same order
+  and a new approval. Each approved copy owns its generated formulas.
+- [x] Verified one release roll per complete sigil in D, E and C, 24 mana
+  and 9 power for the documented composite Firebolt, repeated result reuse,
+  partial replacement, stale reviews, GM edits, migration and charge safety.
+  Checked the generated WebSocket contract, full backend and frontend suites,
+  scoped lint, TypeScript and production build.
+- [x] In an isolated browser session, Ara inscribed a sword with Firebolt
+  and two rim circles. The GM approved Ember pulse. Ben paid 24 mana, Ara
+  handed the sword to Cor, and Cor activated it and requested a recharge.
+  Ben paid another 24 mana and the GM saw the item fully charged again.
+  The local bridge acknowledged delivery. Live Roll20 rendering remains
+  unverified. No campaign checkpoint was used.
+
+## Item-based sigils (2026-12-18)
+
+This section records the earlier per-circle implementation. The composite
+sigil implementation above and [§9.5](../../reference-docs/Chip_TTRPG_System.md#95-sigil-inscriptions)
+supersede its rules for spell selection, charges, mana and power.
+
+### Step 4 — implementation order
+
+1. Extend `backend/state/models/sigil.py`, State, migrations and the public
+   projections. Separate creator from holder, bind to a single inventory copy,
+   store inscription location, circle positions, private casts and requests.
+   Keep legacy records recoverable. Restrict configuration to GM or the one
+   selected creator in possession. Replace sharing by physical handoff.
+2. In `backend/features/sigils/`, derive containment and connected components
+   from meter coordinates, including tangent and overlapping circles. Integrate
+   exposed circular arcs for union area. Return preview results to the editor.
+   Each connected group requires every circle charged. Singletons use diameter
+   alone. Mixed spells retain their effects and scale each power by diameter
+   times group area.
+3. Reuse assigned Actions, spell tags, mana attributes and formula runtime.
+   Supply minimal explicit metadata for ambiguous spell definitions. Resolve
+   cost, effects and casting values on acceptance, keeping dice for Roll20.
+   Deduct max(1, floor(diameter × mana)) and grant proficiency once to the
+   imbuer. Display one minute with no timer or combat restriction.
+4. Register typed requests in sigil schema/route/service. Holder selects an
+   imbuer and optional spell. Player or GM for NPC reviews a server quote.
+   Accept, decline, cancel and invalidate through state_sync. Filter snapshots,
+   replay and patches. Move inscribed copies using validate_inventory in one
+   transaction, clearing old access and stale requests.
+5. Reuse sheet_runtime, Action history and acknowledged chat delivery for one
+   atomic activation per connected group. Validate possession, readiness and
+   AP, charge one AP, resolve all outputs, discharge together, roll back on
+   error. Preserve ordinary Actions and existing targeting boundaries.
+6. Regenerate backendProtocol.ts, extend builders/adapters/store, replace the
+   technical tree editor with SVG placement, snapping, numeric controls and
+   server previews. Use a global request dialog and existing full/dense item
+   and Action controls. Restrict navigation and search to authors and GM.
+7. Update architecture and active rules. Exercise geometry, migration, session
+   filtering, mixed spells, snapshot independence, duplicate acceptance,
+   transfer, rollback, activation and UI reconciliation. Run protocol checks,
+   backend and frontend suites, lint, production build and diff checks.
+
+### Step 5 — self-review
+
+Approved for implementation. Derive groups from geometry within an inscription,
+allow sibling roots and keep disconnected groups independent. Lock geometry while
+charged to prevent changing paid power. Use immutable prepared steps in a single
+transient Action so AP, rollback and history run once. Never accept client-authored
+spell steps or reveal stored expressions via sync. Revalidate the quoted cost
+and invitation inside the lock. Resolve preview intents explicitly. Legacy
+charges lack historical stats and need visible recovery. Chat already delivered
+before a failure cannot be recalled. No map, targeting, timers or general trade UI.
+
+### Step 6 — implementation and verification
+
+- [x] Item-bound inscriptions, server geometry, creator-only player editing,
+  charged placement locks, transfer and private stored casting values in v60.
+- [x] Added `sigil_command`, revised preview, accept and save payloads,
+  regenerated client contracts and connected creator, inventory, Actions
+  and recipient dialogs. Deploy backend and frontend together.
+- [x] Reused the existing formula `spell` tag and direct character assignments
+  for eligibility. No new Action classification or spell catalogue. Inviting
+  a private NPC routes to the GM for NPC selection. Each inventory copy has
+  one arrangement with any number of disconnected components.
+- [x] Updated rules and [architecture](../../architecture/features/sigil-inscriptions.md).
+  Existing saved charges require manual review and fresh imbuement. If an old
+  save enabled several creators, the GM chooses one after migration.
+- [x] Automated verification on Windows. 716 backend tests and 616 frontend
+  tests passed, plus protocol generation, TypeScript, production build, lint
+  and whitespace checks. Vite retains the large-bundle warning.
+- [x] Multiplayer browser walkthrough (2026-12-18). Four isolated Chrome
+  sessions used the local app and real WebSocket routes with a temporary
+  campaign. The GM selected Ara, who drew 2 m and 1 m nested circles on
+  one silver sword. Ben reopened a player request and paid 10 mana. The GM
+  chose Ember for the other circle and paid 20 NPC mana. Cor received the
+  unequipped sword. A disconnected bridge preserved both charges and AP.
+  A local test receiver on /ws/chat acknowledged two Firebolt messages at
+  2π and π power. The group discharged for one AP and no holder mana.
+  Cor requested recharge from inventory. Ben paid 20, then declined the next
+  request at zero mana. Ember supplied the final 10. Both imbuers reached
+  two proficiency uses. Cor returned the sword from Dense, Ara regained edit
+  access, the GM verified the holder, and Cor received it again and activated
+  from Actions with the AP refill prompt.
+- [x] Fixed stale dialog selection, obscured item controls, duplicate labels,
+  missing holder and insufficient-mana feedback, and pinning of temporary
+  sigil Actions. The protocol adds the projected holder_name display field.
+- [x] Fixed scrolling in the creator and GM sigil editors. Verified that
+  scrolling reaches Save configuration at five viewport sizes in Chrome,
+  including with player creation access expanded in the GM view.
+- [x] Reproduced missed drops and automatic reframing in the local creator
+  session. Kept the diagram steady after dragging, made snapping optional
+  by default and added child and sibling placement for new and existing
+  circles. Verified drag distance, rim contact and changing parents in the
+  demo. Added regression tests for placement, pointer release and locks.
+- [ ] Live Roll20 check only. Confirm the Firefox userscript submits both
+  messages and Roll20 renders the results in a designated test game.
+
 ## Item-attached sigil Actions and weapon status (2026-10-11)
 
 - [x] Clear optional item attachment in the main sigil configuration, selecting an

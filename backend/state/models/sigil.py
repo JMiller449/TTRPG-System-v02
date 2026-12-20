@@ -9,6 +9,8 @@ class SigilCharge:
     imbuer_instance_id: str
     action_signature: str
     mana_paid: int
+    spell_name: str = ""
+    prepared: dict | None = None
 
     def __post_init__(self) -> None:
         if not self.action_id or not self.imbuer_instance_id or not self.action_signature:
@@ -22,7 +24,22 @@ class SigilCharge:
 
 
 @dataclass
+class RimCircle:
+    diameter: float
+    angle: float
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.diameter) or self.diameter <= 0 or not isfinite(self.angle):
+            raise ValueError("Satellite circles require a positive diameter and a finite angle.")
+
+
+@dataclass
 class SigilNode:
+    """One complete sigil. action_id binds the simple core or ALL satellites.
+
+    A composite core is geometry only. Satellites cannot override the shared
+    spell, carry another charge or have satellites of their own.
+    """
     id: str
     name: str
     diameter: float
@@ -32,8 +49,20 @@ class SigilNode:
     power_step_ids: list[str] = field(default_factory=list)
     charge: SigilCharge | None = None
     last_imbuer_instance_id: str | None = None
+    x: float = 0
+    y: float = 0
+    group_id: str = ""
+    area: float = 0
+    multiplier: float = 1
+    invitation: str | None = None
+    recipient_id: str | None = None
+    requested_spell: str | None = None
+    recipient_name: str = ""
+    rim: list[RimCircle] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if not isfinite(self.x) or not isfinite(self.y):
+            raise ValueError("Circle positions must be finite.")
         if not self.id or not self.name.strip():
             raise ValueError("Sigil nodes require an ID and name.")
         if isinstance(self.diameter, bool) or not isfinite(self.diameter) or self.diameter <= 0:
@@ -49,6 +78,7 @@ class SigilNode:
     @classmethod
     def from_dict(cls, raw: dict) -> "SigilNode":
         values = dict(raw)
+        values["rim"] = [RimCircle(**entry) for entry in raw.get("rim", [])]
         values["charge"] = SigilCharge.from_dict(raw["charge"]) if raw.get("charge") else None
         return cls(**values)
 
@@ -61,6 +91,13 @@ class Sigil:
     access_instance_ids: list[str] = field(default_factory=list)
     item_relationship_id: str | None = None
     revision: int = 0
+    creator_id: str = ""
+    location: str = ""
+    legacy: bool = False
+    item_name: str = ""
+    custom_actions: dict[str, str] = field(default_factory=dict)
+    proposals: dict[str, dict] = field(default_factory=dict)
+    source_signatures: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.id or not self.owner_instance_id or not self.nodes:
@@ -70,7 +107,7 @@ class Sigil:
         by_id = {node.id: node for node in self.nodes}
         if len(by_id) != len(self.nodes):
             raise ValueError("Duplicate sigil node IDs.")
-        if sum(node.parent_id is None for node in self.nodes) != 1:
+        if not self.creator_id and sum(node.parent_id is None for node in self.nodes) != 1:
             raise ValueError("Sigils require exactly one root node.")
         # Iterative coloring avoids recursion limits, including for imported trees.
         complete: set[str] = set()

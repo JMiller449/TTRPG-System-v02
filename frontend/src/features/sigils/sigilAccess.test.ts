@@ -4,7 +4,7 @@ import { canAuthorSigils, canOpenSigils } from "./sigilAccess";
 import { getConsoleSidebarNavGroups } from "@/features/console/consoleSidebarData";
 
 describe("sigil player visibility", () => {
-  it("hides sigil navigation until authoring is granted or a sigil is shared", () => {
+  it("hides sigil navigation until authoring is granted even when holding an inscription", () => {
     const state = structuredClone(initialState);
     state.serverState.role = "player";
     state.uiState.activeSheetId = "mage";
@@ -30,7 +30,7 @@ describe("sigil player visibility", () => {
       nodes: [{ id: "root", name: "Root", diameter: 1 }]
     };
     expect(canAuthorSigils(state)).toBe(false);
-    expect(navigation()).toContain("sigils");
+    expect(navigation()).not.toContain("sigils");
     state.serverState.sigils = {};
     expect(navigation()).not.toContain("sigils");
   });

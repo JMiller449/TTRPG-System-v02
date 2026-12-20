@@ -1,3 +1,53 @@
+/* The desktop shell is viewport-bound. Give the editor the space left
+   after the heading and GM disclosure so its own scrollbar can work. */
+@media (min-width: 961px) {
+  .sigil-workspace,
+  .sigil-workspace > .panel__body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .sigil-workspace > .panel__body,
+  .sigil-workspace .authoring-workspace {
+    flex: 1 1 0;
+  }
+
+  .sigil-workspace .sigil-access-disclosure {
+    flex: none;
+    max-height: 25vh;
+    overflow-y: auto;
+  }
+
+  .sigil-workspace .authoring-workspace {
+    grid-template-columns: clamp(14rem, 23vw, 22rem) minmax(0, 1fr);
+    height: auto;
+  }
+
+  .sigil-workspace .sigil-editor {
+    flex: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .sigil-workspace .authoring-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    height: auto;
+  }
+
+  .sigil-workspace .authoring-workspace__catalog-scroll {
+    flex: none;
+    height: auto;
+    max-height: 10rem;
+  }
+
+  .sigil-workspace .authoring-workspace__editor {
+    overflow: visible;
+  }
+}
+
 .sigil-list,
 .sigil-editor,
 .sigil-tree {
@@ -80,6 +130,18 @@
   gap: 0.25rem;
 }
 
+.sigil-workspace .sigil-controls > label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sigil-workspace input[type="checkbox"] {
+  min-height: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
 .sigil-step {
   padding: 0.65rem;
   border: 1px solid var(--line);
@@ -113,6 +175,12 @@
   z-index: 2;
   padding-bottom: 0.4rem;
   background: var(--card);
+}
+
+@media (max-width: 960px), (max-height: 600px) {
+  .sigil-editor__actions {
+    position: static;
+  }
 }
 
 @media (max-width: 760px) {
@@ -150,6 +218,82 @@
   align-items: center;
   gap: 0.5rem;
 }
+.equipment-sigil-controls__node > .sigil-controls {
+  flex-basis: 100%;
+  gap: 0.5rem;
+}
+.equipment-sigil-controls__node > .sigil-controls:empty {
+  display: none;
+}
 .equipment-sigil-controls__node strong {
   flex-basis: 100%;
+}
+
+.sigil-plane {
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  width: 100%;
+  height: clamp(11rem, 31vh, 30rem);
+  background:
+    radial-gradient(var(--line) 1px, transparent 1px) center/18px 18px,
+    var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.sigil-plane circle {
+  touch-action: none;
+  fill: color-mix(in srgb, var(--muted) 8%, transparent);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  cursor: grab;
+}
+.sigil-plane:active,
+.sigil-plane:active circle {
+  cursor: grabbing;
+}
+.sigil-workspace .sigil-controls > label {
+  min-width: 0;
+  max-width: 100%;
+}
+.sigil-workspace .sigil-controls select {
+  max-width: 100%;
+}
+.sigil-relationship {
+  min-height: 3rem;
+  overflow-wrap: anywhere;
+}
+.sigil-relationship strong {
+  color: var(--accent);
+}
+.sigil-plane circle.linked {
+  stroke: var(--accent);
+  stroke-dasharray: 5 3;
+}
+.sigil-plane circle.selected {
+  stroke: var(--accent);
+  stroke-width: 3;
+  fill: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+.sigil-editor .sigil-controls input[type="number"] {
+  max-width: 8rem;
+}
+.sigil-editor.stack {
+  gap: 0.85rem;
+}
+.sigil-inbox {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  z-index: 30;
+}
+
+.sigil-plane.invalid circle.selected {
+  stroke: var(--danger, #fb7185);
+  stroke-dasharray: 4 3;
+}
+
+.sigil-node-editor [role="alert"] {
+  color: var(--danger, #fb7185);
+  margin: 0;
 }

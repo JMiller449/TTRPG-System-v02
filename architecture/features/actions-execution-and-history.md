@@ -159,14 +159,13 @@ no migration; new point steps round-trip through checkpoints and state sync.
 
 ## Execution transaction
 
-Sigil activation reuses this transaction with separate activator and formula
-provider identities. The stored imbuer supplies spell variables; the authorized
-activator owns mutation targets, delivery, and history. Explicit casting-cost
-steps are prepaid and skipped, selected spell values receive the diameter
-multiplier, and charge consumption commits with the Action's mutations.
-Item-bound charged nodes are projected alongside item-granted commands; their
-invocation emits `activate_sigil` with the selected roll mode and audience,
-including Action-point recovery. Discharge removes their projected availability.
+Standard sigil activation builds a temporary Action from the selected sigil array's
+prepared casts. A GM-approved interaction binds those casts to a persistent
+item-specific Action at release. Its ID remains in history and direct execution
+is blocked. The holder owns mutation targets, delivery and history. The
+group spends one AP, uses stored casting values and discharges atomically.
+Mana and proficiency changes for casting occur during imbuement. Inventory and
+Actions both emit `activate_sigil`.
 See [Sigil inscriptions](sigil-inscriptions.md).
 
 [`backend/features/sheet_runtime/service.py`](../../backend/features/sheet_runtime/service.py)

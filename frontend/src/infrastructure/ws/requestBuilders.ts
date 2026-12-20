@@ -2267,7 +2267,14 @@ export function buildSaveSigilRequest(
   return { ...payload, type: "save_sigil", request_id: requestId };
 }
 export function buildSigilNodeRequest<
-  T extends "imbue_sigil" | "activate_sigil" | "discharge_sigil" | "preview_sigil"
+  T extends
+    | "propose_sigil_action"
+    | "review_sigil_action"
+    | "sigil_command"
+    | "imbue_sigil"
+    | "activate_sigil"
+    | "discharge_sigil"
+    | "preview_sigil"
 >(
   type: T,
   payload: Omit<ProtocolRequest<T>, "type" | "request_id">,
